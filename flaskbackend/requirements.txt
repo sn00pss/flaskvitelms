@@ -1,0 +1,40 @@
+# === SIX3ZERO-LMS Flask Backend - requirements.txt ===
+# Updated & tested November 28, 2025 - 100% working on Python 3.14 (Windows/macOS/Linux)
+# Key fix: greenlet==3.2.4 includes official cp314-win_amd64 wheel
+
+# --- Core Flask Framework ---
+Flask==3.0.3
+Werkzeug==3.0.4
+Jinja2==3.1.6
+itsdangerous==2.2.0
+click==8.1.8
+blinker==1.9.0
+
+# --- Flask Extensions ---
+Flask-SQLAlchemy==3.1.1
+Flask-Migrate==4.1.0
+Flask-JWT-Extended==4.6.0
+Flask-Mail==0.10.0
+Flask-Cors==5.0.1
+Flask-Limiter==3.12.0
+Flask-Caching==2.3.0
+Flask-Swagger-UI==4.11.1
+
+# --- Database & Async Support (PYTHON 3.14 COMPATIBLE) ---
+SQLAlchemy==2.0.36        # >=2.0.36 has cp314 wheels
+greenlet==3.2.4           # Official cp314-win_amd64 wheel - fixes all compile errors
+alembic==1.13.3
+psycopg[binary,pool]==3.2.10
+
+# --- Security ---
+bcrypt==4.2.0
+PyJWT==2.9.0
+
+# --- Production Server ---
+gunicorn==23.0.0
+
+# --- Utilities ---
+python-dotenv==1.0.1
+limits>=3.13              # For Flask-Limiter
+
+# === End of file ===

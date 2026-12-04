@@ -1,0 +1,82 @@
+Below are correct, copy-paste-ready commands that DO include files, tailored for Windows (your setup) and alternatives.
+
+✅ BEST & SIMPLEST (Windows PowerShell / CMD)
+
+Run this inside vitefrontend/:
+
+tree /F /A > project-structure.txt
+
+🔑 Important
+
+/F → includes files
+
+/A → ASCII (plain text)
+
+If you omit /F, you get folders only (what happened to you)
+
+✅ If that STILL shows only folders (PowerShell quirk fix)
+
+Use this PowerShell-native command instead (100% reliable):
+
+Get-ChildItem -Recurse |
+Select-Object FullName |
+ForEach-Object { $_.Replace((Get-Location).Path + "\", "") } |
+Out-File project-structure.txt
+
+
+✔ Includes:
+
+files
+
+folders
+
+nested paths
+
+✅ CLEAN VERSION (Exclude node_modules, dist, .git)
+
+This is the recommended audit output:
+
+Get-ChildItem -Recurse -Force |
+Where-Object { $_.FullName -notmatch "node_modules|dist|\.git|\.vite" } |
+Select-Object FullName |
+ForEach-Object { $_.Replace((Get-Location).Path + "\", "") } |
+Out-File project-structure.txt
+
+✅ TREE-STYLE OUTPUT WITH FILES (Pretty)
+
+If you want indentation like tree but with files:
+
+tree /F /A src > project-structure.txt
+
+
+or whole project:
+
+tree /F /A . > project-structure.txt
+
+🧠 Why your previous command failed
+
+You likely ran one of these (folder-only):
+
+tree
+tree /A
+Get-ChildItem -Directory -Recurse
+
+
+They do not include files.
+
+📌 Recommended Final Command (Use This)
+
+For final import/path audit, run:
+
+tree /F /A src > src-structure.txt
+
+
+That’s the exact file I’d want to:
+
+audit imports
+
+validate aliases
+
+check misplaced files
+
+verify shared/ui, app/components, etc.

@@ -1,0 +1,55 @@
+# --- Byte-compiled / optimized / DLL files ---
+__pycache__/
+*.py[cod]
+*$py.class
+
+# --- Virtual Environment ---
+venv/
+.venv/
+env/
+ENV/
+venv.bak/
+.env
+
+# --- Instance Folder ---
+# Ignore contents of instance (databases, local logs)
+instance/*
+# But keep the folder structure if needed
+!instance/logs/
+!instance/logs/.gitkeep
+
+# --- Databases ---
+*.db
+*.sqlite3
+
+# --- Log files ---
+*.log
+logs/
+
+# --- IDE / Editor specific ---
+.idea/
+.vscode/
+*.swp
+
+# --- Distribution / packaging ---
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# --- Testing ---
+.pytest_cache/
+.coverage
+htmlcov/

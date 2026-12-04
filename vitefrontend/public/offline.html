@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Offline - Loan Management System</title>
+    <style>
+      body {
+        background: #f87171;
+        color: #fff;
+        font-family: system-ui, sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100vh;
+        margin: 0;
+      }
+      .offline-container {
+        background: rgba(255, 255, 255, 0.1);
+        padding: 2rem 3rem;
+        border-radius: 1rem;
+        box-shadow: 0 4px 24px rgba(0, 0, 0, 0.1);
+        text-align: center;
+      }
+      h1 {
+        font-size: 2rem;
+        margin-bottom: 1rem;
+      }
+      p {
+        font-size: 1.1rem;
+      }
+      .retry-button {
+        display: inline-block;
+        padding: 10px 20px;
+        background-color: #007bff;
+        color: #fff;
+        text-decoration: none;
+        border-radius: 5px;
+        font-weight: bold;
+        cursor: pointer;
+        margin-top: 20px;
+      }
+      .retry-button:hover {
+        background-color: #0056b3;
+      }
+    </style>
+    <script>
+      function retryConnection() {
+        location.reload();
+      }
+    </script>
+  </head>
+  <body>
+    <div class="offline-container">
+      <h1>You're Offline</h1>
+      <p>
+        It looks like you lost your internet connection.<br />Please check your connection and try again.
+      </p>
+      <button class="retry-button" onclick="retryConnection()">Retry Connection</button>
+    </div>
+  </body>
+</html>
