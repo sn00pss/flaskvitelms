@@ -13,7 +13,7 @@ import ProtectedRoute from "../components/ProtectedRoute";
 import LoadingSpinner from "../components/LoadingSpinner";
 import ErrorBoundary from "./ErrorBoundary";
 import LogoutListener from "../components/LogoutListener";
-import "../styles/global.css";
+// NOTE: global.css is imported in main.jsx — no need to import again here
 
 // Lazy-loaded pages
 const LoginPage = lazy(() => import("../pages/auth/LoginPage"));
@@ -25,15 +25,15 @@ const NotFoundPage = lazy(() => import("../pages/NotFoundPage"));
 const SignupPage = lazy(() => import("../pages/auth/SignupPage"));
 const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
 
-// React Query DevTools (only in development)
-const ReactQueryDevtools =
-  process.env.NODE_ENV === "development"
-    ? lazy(() =>
-        import("@tanstack/react-query-devtools").then((module) => ({
-          default: module.ReactQueryDevtools,
-        }))
-      )
-    : () => null; // No-op component in production
+// React Query DevTools — only in development
+// ✅ Vite-native: import.meta.env.DEV (not process.env.NODE_ENV)
+const ReactQueryDevtools = import.meta.env.DEV
+  ? lazy(() =>
+      import("@tanstack/react-query-devtools").then((module) => ({
+        default: module.ReactQueryDevtools,
+      }))
+    )
+  : () => null; // No-op component in production
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -68,7 +68,7 @@ function App() {
               </p>
               <button
                 onClick={() => window.location.reload()}
-                className="px-6 py-3 bg-primary text-white rounded-lg hover:bg-blue-700 transition"
+                className="px-6 py-3 bg-red-600 text-white rounded-lg hover:bg-red-700 transition"
               >
                 Refresh Page
               </button>
@@ -129,8 +129,8 @@ function App() {
                   </Suspense>
                 </div>
 
-                {/* DevTools only in development */}
-                {process.env.NODE_ENV === "development" && (
+                {/* DevTools — only in development */}
+                {import.meta.env.DEV && (
                   <Suspense fallback={null}>
                     <ReactQueryDevtools initialIsOpen={false} position="bottom-right" />
                   </Suspense>

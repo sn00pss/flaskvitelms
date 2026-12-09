@@ -24,22 +24,18 @@ def validate_password(password):
     pattern = r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$'
     is_valid = bool(re.fullmatch(pattern, password))
     if not is_valid:
-        logger.warning(f"Invalid password format: {password}")
+        logger.warning("Invalid password format (length/charset check failed)")
     return is_valid
 
 def validate_loan_amount(amount, min_amount=1000, max_amount=100000):
     """Validate loan amount (1000–100000)."""
     try:
         if amount is None:
-            logger.warning("Loan amount is None")
             return False
         amount_dec = Decimal(str(amount))
-        is_valid = min_amount <= amount_dec <= max_amount
-        if not is_valid:
-            logger.warning(f"Invalid loan amount: {amount}")
+        is_valid = Decimal(str(min_amount)) <= amount_dec <= Decimal(str(max_amount))
         return is_valid
-    except (InvalidOperation, TypeError, ValueError) as e:
-        logger.warning(f"Invalid loan amount: {amount}", exc_info=True)
+    except (InvalidOperation, TypeError, ValueError):
         return False
 
 def validate_payment_amount(amount, min_amount=10):

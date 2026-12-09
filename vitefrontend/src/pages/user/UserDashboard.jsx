@@ -1,3 +1,4 @@
+import LoanApplicationForm from "../../components/LoanApplicationForm";
 import React, { useEffect, useState } from "react";
 import { Line } from "react-chartjs-2";
 import {
@@ -69,6 +70,7 @@ function UserDashboard() {
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [loanId, setLoanId] = useState(null);
+  const [showApplyForm, setShowApplyForm] = useState(false);
 
   useEffect(() => {
     if (userLoading || !user) return;
@@ -220,6 +222,12 @@ function UserDashboard() {
                 </button>
               </>
             )}
+            <button
+              onClick={() => setShowApplyForm(true)}
+              className="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded"
+            >
+              + Apply for Loan
+            </button>
           </div>
         </div>
 
@@ -233,6 +241,12 @@ function UserDashboard() {
           )}
         </div>
         <div className="reflection"></div>
+        {showApplyForm && (
+          <LoanApplicationForm
+            onClose={() => setShowApplyForm(false)}
+            onSuccess={() => setShowApplyForm(false)}
+          />
+        )}
       </div>
     </div>
   );

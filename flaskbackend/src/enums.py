@@ -1,5 +1,6 @@
 from enum import Enum
 
+
 class UserRole(str, Enum):
     """User roles in the system."""
     ADMIN = "admin"
@@ -11,8 +12,9 @@ class UserRole(str, Enum):
     def __str__(self):
         return self.value
 
+
 class LoanStatus(str, Enum):
-    """Loan status values."""
+    """Loan lifecycle status values."""
     PENDING = "pending"
     APPROVED = "approved"
     REJECTED = "rejected"
@@ -23,6 +25,7 @@ class LoanStatus(str, Enum):
 
     def __str__(self):
         return self.value
+
 
 class PaymentStatus(str, Enum):
     """Payment status values."""
@@ -35,6 +38,7 @@ class PaymentStatus(str, Enum):
     def __str__(self):
         return self.value
 
+
 class NotificationStatus(str, Enum):
     """Notification status values."""
     UNREAD = "unread"
@@ -43,14 +47,34 @@ class NotificationStatus(str, Enum):
     def __str__(self):
         return self.value
 
+
 class TransactionType(str, Enum):
-    """Transaction types."""
+    """Transaction types — what kind of ledger entry this is."""
     DEPOSIT = "deposit"
     WITHDRAWAL = "withdrawal"
     REFUND = "refund"
     FEE = "fee"
-    PAYMENT = "payment"     # <- Add if used for loan/payment systems
-    LOAN = "loan"           # <- Add if you have loan-creation txns
+    PAYMENT = "payment"
+    LOAN = "loan"
+
+    def __str__(self):
+        return self.value
+
+
+class TransactionStatus(str, Enum):
+    """
+    Transaction (ledger entry) status values.
+
+    Distinct from PaymentStatus:
+      - PENDING  → queued, not yet posted to the ledger
+      - POSTED   → successfully recorded; affects loan balance
+      - FAILED   → did not execute
+      - REVERSED → was posted, then reversed (correction/chargeback)
+    """
+    PENDING = "pending"
+    POSTED = "posted"
+    FAILED = "failed"
+    REVERSED = "reversed"
 
     def __str__(self):
         return self.value

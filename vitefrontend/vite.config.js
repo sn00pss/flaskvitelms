@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
-import tailwindcss from "@tailwindcss/vite";   // ← THIS IS REQUIRED FOR TAILWIND V4
+import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 
 export default defineConfig(({ mode }) => {
@@ -10,21 +10,21 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       react(),
-      tailwindcss(),                    // ← ADD THIS LINE (Tailwind v4)
+      tailwindcss(),
       VitePWA({
         strategies: "injectManifest",
         injectRegister: "auto",
         srcDir: "src",
         filename: "sw.js",
         injectManifest: {
-          rollupFormat: "es", // Emits the service worker as an ES module
+          rollupFormat: "es",
         },
         manifestFilename: "manifest.webmanifest",
         registerType: "autoUpdate",
+        // ⚠️ Keep disabled in dev to avoid stale-asset caching while coding.
+        // Enable only when actively developing the service worker itself.
         devOptions: {
-          enabled: true,
-          type: "module", // Your sw.js uses import, so module type must be specified
-          navigateFallback: "index.html", // Development mode requires fallback for NavigationRoute
+          enabled: false,
         },
         workbox: {
           globPatterns: ["**/*.{js,css,html,json,png,svg,woff2,ttf}"],
@@ -32,16 +32,22 @@ export default defineConfig(({ mode }) => {
           skipWaiting: true,
           clientsClaim: true,
           runtimeCaching: [
+            // ---- AUTH: never cache (role/email/active status must be live) ----
             {
               urlPattern: ({ url }) => url.pathname.startsWith("/api/auth/"),
-              handler: "NetworkFirst",
-              options: { cacheName: "auth-api-cache", cacheableResponse: { statuses: [0, 200] } },
+              handler: "NetworkOnly",
             },
+            // ---- OTHER API: network first, fall back to cache on slow/offline ----
             {
               urlPattern: ({ url }) => url.pathname.startsWith("/api/"),
-              handler: "StaleWhileRevalidate",
-              options: { cacheName: "api-cache" },
+              handler: "NetworkFirst",
+              options: {
+                cacheName: "api-cache",
+                networkTimeoutSeconds: 3,
+                cacheableResponse: { statuses: [200] },
+              },
             },
+            // ---- IMAGES: cache first (safe — images don't change) ----
             {
               urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp|avif)$/i,
               handler: "CacheFirst",
@@ -50,6 +56,7 @@ export default defineConfig(({ mode }) => {
                 expiration: { maxEntries: 100, maxAgeSeconds: 30 * 24 * 60 * 60 },
               },
             },
+            // ---- STATIC ASSETS: stale-while-revalidate (JS/CSS bundles) ----
             {
               urlPattern: /\.(?:js|css|woff2|ttf)$/i,
               handler: "StaleWhileRevalidate",
@@ -73,7 +80,12 @@ export default defineConfig(({ mode }) => {
           icons: [
             { src: "/icons/logo192.png", sizes: "192x192", type: "image/png" },
             { src: "/icons/logo512.png", sizes: "512x512", type: "image/png" },
-            { src: "/icons/maskable_icon_x512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+            {
+              src: "/icons/maskable_icon_x512.png",
+              sizes: "512x512",
+              type: "image/png",
+              purpose: "maskable",
+            },
           ],
         },
       }),

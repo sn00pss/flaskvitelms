@@ -1,7 +1,10 @@
 """Database health check and configuration utilities."""
-from src.utils.logging import setup_logging
 import os
+from sqlalchemy import text as sql_text
+
 from src.extensions import db
+from src.utils.logging import setup_logging
+
 
 def configure_database(app):
     """Verify database connection."""
@@ -10,7 +13,8 @@ def configure_database(app):
 
     with app.app_context():
         try:
-            db.session.execute(db.text("SELECT 1"))
+            # SQLAlchemy 2.0: use sqlalchemy.text() for raw SQL
+            db.session.execute(sql_text("SELECT 1"))
             logger.info("Database connection verified")
         except Exception as e:
             logger.error(f"Database connection failed: {str(e)}", exc_info=True)

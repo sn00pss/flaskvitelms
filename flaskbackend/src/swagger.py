@@ -7,7 +7,16 @@ from src.utils.decorators import admin_required
 SWAGGER_URL = '/api/docs'
 API_URL = '/static/swagger.json'
 
-def create_swagger_blueprint():
+
+def create_swagger_blueprint(protect: bool = False):
+    """
+    Create the Swagger UI blueprint.
+
+    Args:
+        protect: If True, wrap all Swagger UI routes with @jwt_required() + @admin_required.
+                 Use this in production if you don't want public API docs.
+                 Keep False in development so you can browse docs in a browser.
+    """
     bp = get_swaggerui_blueprint(
         SWAGGER_URL,
         API_URL,
@@ -19,30 +28,38 @@ def create_swagger_blueprint():
         }
     )
 
-    # Optionally protect all Swagger UI routes (remove this block if public docs are fine)
-    for view_name, view_func in list(bp.view_functions.items()):
-        bp.view_functions[view_name] = jwt_required()(admin_required(view_func))
+    if protect:
+        for view_name, view_func in list(bp.view_functions.items()):
+            # Order: jwt_required runs first, then admin_required
+            bp.view_functions[view_name] = jwt_required()(admin_required(view_func))
 
     return bp
+
 
 def register_swagger_commands(app):
     @app.cli.command("generate-swagger")
     def generate_swagger():
-        """Generate minimal swagger.json file"""
-        import json, os
+        """Generate a minimal swagger.json file"""
+        import json
+        import os
+
         spec = {
             "openapi": "3.0.3",
             "info": {
                 "title": getattr(APIConfig, 'TITLE', 'SIX3ZERO LMS API'),
                 "version": getattr(APIConfig, 'VERSION', '1.0.0'),
-                "description": "SIX3ZERO Loan Management System API"
+                "description": "SIX3ZERO Loan Management System API",
             },
             "paths": {},
             "components": {
                 "securitySchemes": {
-                    "bearerAuth": {"type": "http", "scheme": "bearer", "bearerFormat": "JWT"}
+                    "bearerAuth": {
+                        "type": "http",
+                        "scheme": "bearer",
+                        "bearerFormat": "JWT",
+                    }
                 }
-            }
+            },
         }
 
         static_folder = app.static_folder or os.path.join(app.root_path, 'static')
@@ -52,4 +69,5 @@ def register_swagger_commands(app):
         with open(path, 'w', encoding='utf-8') as f:
             json.dump(spec, f, indent=2)
 
-        print(f"Swagger JSON generated → {path}")
+        # ASCII "->" to avoid Windows CP1252 UnicodeEncodeError
+        print(f"Swagger JSON generated -> {path}")

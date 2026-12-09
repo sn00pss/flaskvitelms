@@ -2,14 +2,20 @@ from src.models.token_blacklist import TokenBlacklist
 from src.extensions import db
 from src.utils.response import success_response, error_response
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
 
+
 def blacklist_token(jti, token_type, user_id, expires_at):
-    """Blacklist a single JWT token by its JTI, ensuring it hasn't already expired."""
+    """Blacklist a single JWT token by its JTI."""
     try:
-        if datetime.utcnow() > expires_at:
+        # Normalize expires_at to timezone-aware UTC
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        now = datetime.now(timezone.utc)
+
+        if now > expires_at:
             logger.info(f"Token with jti {jti} is already expired, skipping blacklist")
             return success_response(message="Token already expired")
 
@@ -22,7 +28,7 @@ def blacklist_token(jti, token_type, user_id, expires_at):
             token_type=token_type,
             user_id=user_id,
             expires_at=expires_at,
-            is_revoked=True
+            is_revoked=True,
         )
         db.session.add(blacklisted_token)
         db.session.commit()
@@ -31,21 +37,33 @@ def blacklist_token(jti, token_type, user_id, expires_at):
     except Exception as e:
         db.session.rollback()
         logger.error(f"Error blacklisting token: {str(e)}", exc_info=True)
-        return error_response('server_error', "Failed to blacklist token", status=500)
+        return error_response('server_error', "Failed to blacklist token", 500)
+
 
 def revoke_all_tokens(user_id):
-    """Revoke all tokens for a user (e.g., on password change), using bulk update."""
+    """
+    Revoke all tracked tokens for a user (e.g., on password change).
+
+    ⚠️ This only updates rows that already exist in the blacklist.
+    Active tokens that were never explicitly blacklisted remain valid
+    until their natural expiry. To truly revoke all sessions, add a
+    `token_version` column to User and bump it on password change.
+    """
     try:
-        updated_rows = TokenBlacklist.query.filter_by(user_id=user_id).update({'is_revoked': True})
+        updated_rows = (
+            TokenBlacklist.query
+            .filter_by(user_id=user_id)
+            .update({'is_revoked': True}, synchronize_session=False)
+        )
         db.session.commit()
 
         if updated_rows == 0:
-            logger.info(f"No tokens found for user_id {user_id}")
+            logger.info(f"No tracked tokens for user_id {user_id}")
             return success_response(message="No tokens to revoke")
 
-        logger.info(f"All tokens revoked for user_id {user_id}")
-        return success_response(message="All tokens revoked successfully")
+        logger.info(f"Revoked {updated_rows} tracked tokens for user_id {user_id}")
+        return success_response(message="All tracked tokens revoked successfully")
     except Exception as e:
         db.session.rollback()
         logger.error(f"Error revoking tokens for user_id {user_id}: {str(e)}", exc_info=True)
-        return error_response('server_error', "Failed to revoke tokens", status=500)
+        return error_response('server_error', "Failed to revoke tokens", 500)

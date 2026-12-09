@@ -3,13 +3,15 @@ from flask_mail import Mail
 from flask_jwt_extended import JWTManager
 from flask_cors import CORS
 from flask_caching import Cache
+from flask_migrate import Migrate
 
-# Initialize Flask extensions (singletons, but not bound to app yet)
+# Initialize Flask extensions (singletons, not yet bound to app)
 db = SQLAlchemy()
 mail = Mail()
 jwt = JWTManager()
 cors = CORS()
 cache = Cache()
+migrate = Migrate()
 
 # Limiter is optional (development setups may not always have it)
 try:
@@ -20,7 +22,6 @@ try:
         default_limits=["200 per day", "50 per hour"]
     )
 except ImportError:
-    limiter = None  # Limiter is optional
+    limiter = None
 
-# Optional: __all__ for explicit imports elsewhere
-__all__ = ["db", "mail", "jwt", "cors", "cache", "limiter"]
+__all__ = ["db", "mail", "jwt", "cors", "cache", "migrate", "limiter"]

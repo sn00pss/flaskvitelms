@@ -1,3 +1,4 @@
+from sqlalchemy import func
 from src.extensions import db
 from datetime import datetime
 import logging
@@ -5,15 +6,29 @@ from sqlalchemy.exc import IntegrityError, DatabaseError
 
 logger = logging.getLogger(__name__)
 
+
 class BaseModel(db.Model):
     __abstract__ = True
 
     id = db.Column(db.Integer, primary_key=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+    created_at = db.Column(
+        db.DateTime,
+        default=datetime.utcnow,
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    updated_at = db.Column(
+        db.DateTime,
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow,
+        server_default=func.now(),
+        nullable=False,
+    )
 
     def validate(self):
-        """Override in child classes for specific validation. Raises ValueError if validation fails."""
+        """Override in child classes for specific validation."""
         pass
 
     def save(self):
@@ -63,7 +78,7 @@ class BaseModel(db.Model):
         return {
             'id': self.id,
             'created_at': self.created_at.isoformat() if self.created_at else None,
-            'updated_at': self.updated_at.isoformat() if self.updated_at else None
+            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
         }
 
     def __repr__(self):

@@ -2,7 +2,11 @@ import api from "./api";
 import paymentService from "./paymentService";
 
 const handleApiError = (error, defaultMessage = "An unexpected error occurred.") => {
-  const errorMessage = error.response?.data?.message || error.message || defaultMessage;
+  const errorMessage =
+    error.response?.data?.error?.message ||
+    error.response?.data?.message ||
+    error.message ||
+    defaultMessage;
   console.error("LoanService API Error:", {
     status: error.response?.status,
     message: errorMessage,
@@ -12,6 +16,10 @@ const handleApiError = (error, defaultMessage = "An unexpected error occurred.")
   throw new Error(errorMessage);
 };
 
+// Helper: extract data from the wrapped response
+// Your backend wraps: { status, data, message, timestamp }
+const unwrap = (res) => res?.data?.data ?? res?.data ?? {};
+
 const loanService = {
   getLoans: async (filter = {}, isAdmin = false) => {
     try {
@@ -20,7 +28,7 @@ const loanService = {
       const url = params && isAdmin ? `/loans/filter?${params}` : endpoint;
       console.debug(`Fetching loans from /api${url}`);
       const res = await api.get(url);
-      return res.data.loans || [];
+      return unwrap(res).loans || [];
     } catch (error) {
       handleApiError(error, "Failed to fetch loans");
     }
@@ -28,22 +36,21 @@ const loanService = {
 
   getMyLoans: async (filter = {}) => {
     try {
-      console.debug("Fetching user loans from /api/loans/my-loans");
       const res = await api.get("/loans/my-loans", { params: filter });
-      return res.data.loans || [];
+      return unwrap(res).loans || [];
     } catch (error) {
       handleApiError(error, "Failed to fetch user loans");
     }
   },
 
+  // ⬇️ FIXED: endpoint was "/loans" — backend expects "/loans/apply"
   addLoan: async (loanData) => {
     try {
       if (!loanData.amount || !loanData.interest_rate || !loanData.term_months) {
         throw new Error("Missing required loan details");
       }
-      console.debug("Creating loan via /api/loans");
-      const res = await api.post("/loans", loanData);
-      return res.data.loan;
+      const res = await api.post("/loans/apply", loanData);
+      return unwrap(res).loan;
     } catch (error) {
       handleApiError(error, "Failed to add loan");
     }
@@ -51,9 +58,8 @@ const loanService = {
 
   updateLoanStatus: async (loanId, status) => {
     try {
-      console.debug(`Updating loan status for loan ${loanId}`);
       const res = await api.put(`/loans/${loanId}/status`, { status });
-      return res.data.loan;
+      return unwrap(res).loan;
     } catch (error) {
       handleApiError(error, "Failed to update loan status");
     }
@@ -61,9 +67,8 @@ const loanService = {
 
   getLoanDetails: async (loanId) => {
     try {
-      console.debug(`Fetching details for loan ${loanId}`);
       const res = await api.get(`/loans/${loanId}`);
-      return res.data.loan;
+      return unwrap(res).loan;
     } catch (error) {
       handleApiError(error, "Failed to fetch loan details");
     }
@@ -71,9 +76,8 @@ const loanService = {
 
   getRepaymentSchedule: async (loanId) => {
     try {
-      console.debug(`Fetching repayment schedule for loan ${loanId}`);
       const res = await api.get(`/loans/${loanId}/schedule`);
-      return res.data.schedule || [];
+      return unwrap(res).schedule || [];
     } catch (error) {
       handleApiError(error, "Failed to fetch repayment schedule");
     }
@@ -81,17 +85,15 @@ const loanService = {
 
   getPaymentsForLoan: async (loanId) => {
     try {
-      console.debug("Fetching payments for loan via paymentService");
-      const payments = await paymentService.getPayments(loanId);
-      return payments;
+      return await paymentService.getPayments(loanId);
     } catch (error) {
       handleApiError(error, "Failed to fetch loan payments");
     }
   },
 
+  // Note: /api/loans/export may not exist yet — check backend routes
   exportLoansCSV: async () => {
     try {
-      console.debug("Exporting loans from /api/loans/export");
       const res = await api.get("/loans/export", { responseType: "blob" });
       return res.data;
     } catch (error) {
@@ -101,9 +103,8 @@ const loanService = {
 
   getApprovalHistory: async (loanId) => {
     try {
-      console.debug(`Fetching approval history for loan ${loanId}`);
       const res = await api.get(`/loans/${loanId}/approval-history`);
-      return res.data.history || [];
+      return unwrap(res).history || [];
     } catch (error) {
       handleApiError(error, "Failed to fetch approval history");
     }
@@ -111,9 +112,8 @@ const loanService = {
 
   getAuditTrail: async (loanId) => {
     try {
-      console.debug(`Fetching audit trail for loan ${loanId}`);
       const res = await api.get(`/loans/${loanId}/audit-trail`);
-      return res.data.audit_trail || [];
+      return unwrap(res).audit_trail || [];
     } catch (error) {
       handleApiError(error, "Failed to fetch audit trail");
     }
@@ -121,9 +121,8 @@ const loanService = {
 
   chargeOffLoan: async (loanId, reason) => {
     try {
-      console.debug(`Charging off loan ${loanId}`);
       const res = await api.post(`/loans/${loanId}/charge-off`, { reason });
-      return res.data.charge_off;
+      return unwrap(res).charge_off;
     } catch (error) {
       handleApiError(error, "Failed to charge off loan");
     }
@@ -131,9 +130,8 @@ const loanService = {
 
   collectLoan: async (loanId, amount, notes) => {
     try {
-      console.debug(`Recording collection for loan ${loanId}`);
       const res = await api.post(`/loans/${loanId}/collect`, { amount, notes });
-      return res.data.collection;
+      return unwrap(res).collection;
     } catch (error) {
       handleApiError(error, "Failed to record collection");
     }
@@ -141,9 +139,8 @@ const loanService = {
 
   getDocumentAudit: async (loanId) => {
     try {
-      console.debug(`Fetching document audit for loan ${loanId}`);
       const res = await api.get(`/loans/${loanId}/document-audit`);
-      return res.data.audit || [];
+      return unwrap(res).audit || [];
     } catch (error) {
       handleApiError(error, "Failed to fetch document audit");
     }
@@ -151,9 +148,8 @@ const loanService = {
 
   escalateLoan: async (loanId, reason) => {
     try {
-      console.debug(`Escalating loan ${loanId}`);
       const res = await api.post(`/loans/${loanId}/escalate`, { reason });
-      return res.data.escalation;
+      return unwrap(res).escalation;
     } catch (error) {
       handleApiError(error, "Failed to escalate loan");
     }

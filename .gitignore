@@ -11,6 +11,9 @@ flaskbackend/*.pyc
 flaskbackend/.env
 flaskbackend/instance/
 
+# Certificates / Private Keys
+vitefrontend/cert/
+
 # General
 .DS_Store
 .env

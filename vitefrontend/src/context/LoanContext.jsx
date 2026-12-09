@@ -12,16 +12,9 @@ export const LoanProvider = ({ children }) => {
 
   const fetchLoans = useCallback(
     async (filter = {}) => {
-      // Defer fetching if user data is still loading
-      if (userLoading) {
-        console.debug("User data still loading, deferring loan fetch.");
-        // Do not set loading to false here, as a fetch might happen later
-        return;
-      }
+      if (userLoading) return;
 
-      // If user is null after user data has finished loading, clear loans and set loading to false
       if (!user) {
-        console.debug("No user logged in, not fetching loans. Clearing existing loans.");
         setLoans([]);
         setLoading(false);
         setError(null);
@@ -29,55 +22,33 @@ export const LoanProvider = ({ children }) => {
       }
 
       setLoading(true);
-      setError(null); // Clear previous errors before a new fetch
+      setError(null);
       try {
-        console.debug("Fetching loans:", {
-          filter,
-          userRole: user.role,
-          timestamp: new Date().toISOString(),
-        });
-
-        let response;
+        let fetchedLoans;
         if (user.role === "admin" || user.role === "staff") {
-          response = await loanService.getLoans(filter);
+          fetchedLoans = await loanService.getLoans(filter, true);
         } else {
-          response = await loanService.getMyLoans(filter);
+          fetchedLoans = await loanService.getMyLoans(filter);
         }
 
-        // Adjust this based on your actual API response structure.
-        // It's common for API responses to wrap data in a 'data' key,
-        // and sometimes the actual list is within another key like 'loans'.
-        const fetchedLoans = response?.data?.loans || response?.loans || response?.data || response;
-
-        if (Array.isArray(fetchedLoans)) {
-          setLoans(fetchedLoans);
-          console.debug("Loans fetched successfully:", { count: fetchedLoans.length });
-        } else {
-          console.warn("API response for loans was not an array or expected format:", fetchedLoans);
-          setLoans([]); // Default to empty array if response is unexpected
-        }
+        setLoans(Array.isArray(fetchedLoans) ? fetchedLoans : []);
       } catch (err) {
-        const errorMessage =
-          err.response?.data?.message || err.message || "Unknown error occurred while fetching loans.";
-        setError("Failed to fetch loans: " + errorMessage);
-        console.error("Fetch Loans Error:", err);
-        setLoans([]); // Clear loans on error
+        setError("Failed to fetch loans: " + (err.message || "Unknown error"));
+        setLoans([]);
       } finally {
-        setLoading(false); // Always stop loading, even on error
+        setLoading(false);
       }
     },
-    [user, userLoading], // Dependencies for useCallback
+    [user, userLoading],
   );
 
-  // Effect to fetch loans when the user object changes or after initial user loading is complete
+  // Only re-fetch when user ID changes or auth loads finish
   useEffect(() => {
-    // This effect runs when user or userLoading changes.
-    // We want to fetch loans only when userLoading is false (meaning auth status is determined)
-    // and if there's a user logged in. The fetchLoans useCallback already handles the !user case.
     if (!userLoading) {
       fetchLoans();
     }
-  }, [user, userLoading, fetchLoans]); // Added fetchLoans to dependencies for safety, though useCallback memoizes it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, userLoading]);
 
   return (
     <LoanContext.Provider value={{ loans, loading, error, fetchLoans }}>
