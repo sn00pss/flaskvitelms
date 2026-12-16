@@ -1,21 +1,24 @@
 import React, { useState, useEffect } from "react";
 import { Navigate } from "react-router-dom";
 import loanService from "../../services/loanService";
+import userService from "../../services/userService";
 import { useAuth } from "../../context/AuthContext";
 import AdminStatsPanel from "../../components/admin/AdminStatsPanel";
 import AdminLoanList from "../../components/admin/AdminLoanList";
+import AdminUserList from "../../components/admin/AdminUserList";
 
 function AdminPage() {
   const { user, loading } = useAuth();
   const [loans, setLoans] = useState([]);
+  const [users, setUsers] = useState([]);
   const [loadingLoans, setLoadingLoans] = useState(true);
+  const [loadingUsers, setLoadingUsers] = useState(true);
   const [error, setError] = useState(null);
   const [tab, setTab] = useState("overview");
-  const [refreshKey, setRefreshKey] = useState(0);  // ← NEW
+  const [refreshKey, setRefreshKey] = useState(0);
 
   const fetchLoans = async () => {
     setLoadingLoans(true);
-    setError(null);
     try {
       const data = await loanService.getLoans({}, true);
       setLoans(data);
@@ -26,15 +29,28 @@ function AdminPage() {
     }
   };
 
-  // Combined refresh — refreshes loans AND stats
+  const fetchUsers = async () => {
+    setLoadingUsers(true);
+    try {
+      const res = await userService.getUsers(1, 100);
+      setUsers(res.users || []);
+    } catch (err) {
+      setError("Failed to fetch users: " + err.message);
+    } finally {
+      setLoadingUsers(false);
+    }
+  };
+
   const handleRefresh = async () => {
     await fetchLoans();
-    setRefreshKey(prev => prev + 1);  // ← triggers stats refetch
+    await fetchUsers();
+    setRefreshKey(prev => prev + 1);
   };
 
   useEffect(() => {
     if (!loading && user && user.role === "admin") {
       fetchLoans();
+      fetchUsers();
     }
     // eslint-disable-next-line
   }, [loading, user]);
@@ -42,7 +58,7 @@ function AdminPage() {
   const handleApprove = async (loanId) => {
     try {
       await loanService.updateLoanStatus(loanId, "approved");
-      await handleRefresh();   // ← refresh BOTH
+      await handleRefresh();
     } catch (err) {
       setError("Failed to approve loan: " + err.message);
     }
@@ -51,7 +67,7 @@ function AdminPage() {
   const handleReject = async (loanId) => {
     try {
       await loanService.updateLoanStatus(loanId, "rejected");
-      await handleRefresh();   // ← refresh BOTH
+      await handleRefresh();
     } catch (err) {
       setError("Failed to reject loan: " + err.message);
     }
@@ -72,9 +88,9 @@ function AdminPage() {
           <button
             onClick={handleRefresh}
             className="bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded"
-            disabled={loadingLoans}
+            disabled={loadingLoans || loadingUsers}
           >
-            {loadingLoans ? "Loading..." : "Refresh"}
+            {loadingLoans || loadingUsers ? "Loading..." : "Refresh"}
           </button>
         </div>
 
@@ -90,6 +106,7 @@ function AdminPage() {
             { key: "overview", label: "Overview" },
             { key: "approvals", label: `Approvals (${pendingLoans.length})` },
             { key: "loans", label: `All Loans (${loans.length})` },
+            { key: "users", label: `Users (${users.length})` },
           ].map((t) => (
             <button
               key={t.key}
@@ -105,14 +122,12 @@ function AdminPage() {
           ))}
         </div>
 
-        {/* OVERVIEW */}
         {tab === "overview" && (
           <section>
             <AdminStatsPanel refreshKey={refreshKey} />
           </section>
         )}
 
-        {/* APPROVALS */}
         {tab === "approvals" && (
           <section>
             <h2 className="text-xl font-bold text-red-700 mb-3">
@@ -127,7 +142,6 @@ function AdminPage() {
           </section>
         )}
 
-        {/* ALL LOANS */}
         {tab === "loans" && (
           <section>
             <h2 className="text-xl font-bold text-red-700 mb-3">
@@ -138,6 +152,19 @@ function AdminPage() {
               onApprove={handleApprove}
               onReject={handleReject}
               loading={loadingLoans}
+            />
+          </section>
+        )}
+
+        {tab === "users" && (
+          <section>
+            <h2 className="text-xl font-bold text-red-700 mb-3">
+              User Management
+            </h2>
+            <AdminUserList
+              users={users}
+              loading={loadingUsers}
+              onUsersUpdated={fetchUsers}
             />
           </section>
         )}
