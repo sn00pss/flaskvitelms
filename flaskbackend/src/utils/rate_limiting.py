@@ -24,7 +24,6 @@ def configure_limiter(limiter: Limiter, app):
     )
 
     app.config['RATELIMIT_DEFAULT'] = global_limit
-    # ASCII "->" instead of "→" (Windows CP1252 safety)
     logger.info(f"Rate limiting: {env} mode -> {global_limit}")
 
     exempt_endpoints = [
@@ -43,6 +42,15 @@ def configure_limiter(limiter: Limiter, app):
                 f"(register_routes must run before configure_limiter)"
             )
 
+    # ✅ CRITICAL FIX: CORS preflight OPTIONS requests must NOT be rate-limited.
+    # Browsers send OPTIONS before every authenticated request. If the preflight
+    # gets 429, the real GET/POST never fires — the endpoint appears dead.
+    @limiter.request_filter
+    def exempt_options_preflight():
+        """CORS preflight must NEVER count against the rate limit."""
+        return request.method == "OPTIONS"
+
+    # Exempt internal monitoring requests (health checks from LB, etc.)
     @limiter.request_filter
     def exempt_internal_requests():
         return request.remote_addr in app.config.get('INTERNAL_IPS', [])

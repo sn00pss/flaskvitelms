@@ -5,7 +5,6 @@ from flask_cors import CORS
 from flask_caching import Cache
 from flask_migrate import Migrate
 
-# Initialize Flask extensions (singletons, not yet bound to app)
 db = SQLAlchemy()
 mail = Mail()
 jwt = JWTManager()
@@ -13,13 +12,27 @@ cors = CORS()
 cache = Cache()
 migrate = Migrate()
 
-# Limiter is optional (development setups may not always have it)
+# Limiter is optional
 try:
     from flask_limiter import Limiter
     from flask_limiter.util import get_remote_address
+
+    def _rate_limit_key():
+        """Key by user ID if authenticated, IP otherwise."""
+        try:
+            from flask_jwt_extended import get_jwt_identity
+            uid = get_jwt_identity()
+            if uid:
+                return f"user:{uid}"
+        except Exception:
+            pass
+        return get_remote_address()
+
+    # NOTE: default_limits intentionally NOT set here.
+    # The actual limits are set per-environment in rate_limiting.py via
+    # RATELIMIT_DEFAULT config. Keep this as a safe fallback only.
     limiter = Limiter(
-        key_func=get_remote_address,
-        default_limits=["200 per day", "50 per hour"]
+        key_func=_rate_limit_key,
     )
 except ImportError:
     limiter = None
