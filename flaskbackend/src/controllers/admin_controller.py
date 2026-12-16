@@ -44,10 +44,16 @@ def get_stats():
         or 0.0
     )
 
-    active_loans = Loan.query.filter(Loan.status == LoanStatus.ACTIVE).count()
+    # ✅ FIX: "Active" loans include both APPROVED and ACTIVE states.
+    # - APPROVED: admin approved the loan, waiting for disbursement
+    # - ACTIVE: loan is disbursed and being repaid
+    # Both represent loans that are currently "live" and not yet paid/closed.
+    live_statuses = [LoanStatus.APPROVED, LoanStatus.ACTIVE]
+
+    active_loans = Loan.query.filter(Loan.status.in_(live_statuses)).count()
     active_loan_value = (
         db.session.query(func.coalesce(func.sum(Loan.amount), 0))
-        .filter(Loan.status == LoanStatus.ACTIVE)
+        .filter(Loan.status.in_(live_statuses))
         .scalar()
         or 0.0
     )

@@ -1,11 +1,7 @@
 import React, { useEffect, useState } from "react";
 import api from "../../services/api";
 
-/**
- * Admin dashboard stats: counts + revenue.
- * Calls GET /api/admin/stats (admin-only).
- */
-function AdminStatsPanel() {
+function AdminStatsPanel({ refreshKey = 0 }) {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -13,8 +9,8 @@ function AdminStatsPanel() {
   useEffect(() => {
     const fetchStats = async () => {
       setLoading(true);
+      setError(null);
       try {
-        // api interceptor returns response.data (the full body)
         const res = await api.get("/admin/stats");
         setStats(res?.data ?? res ?? null);
       } catch (err) {
@@ -24,7 +20,7 @@ function AdminStatsPanel() {
       }
     };
     fetchStats();
-  }, []);
+  }, [refreshKey]);   // ← refetch when parent bumps refreshKey
 
   if (loading) return <div className="text-gray-500">Loading stats...</div>;
   if (error) {

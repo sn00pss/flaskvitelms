@@ -11,18 +11,25 @@ function AdminPage() {
   const [loadingLoans, setLoadingLoans] = useState(true);
   const [error, setError] = useState(null);
   const [tab, setTab] = useState("overview");
+  const [refreshKey, setRefreshKey] = useState(0);  // ← NEW
 
   const fetchLoans = async () => {
     setLoadingLoans(true);
     setError(null);
     try {
-      const data = await loanService.getLoans({}, true); // isAdmin=true
+      const data = await loanService.getLoans({}, true);
       setLoans(data);
     } catch (err) {
       setError("Failed to fetch loans: " + err.message);
     } finally {
       setLoadingLoans(false);
     }
+  };
+
+  // Combined refresh — refreshes loans AND stats
+  const handleRefresh = async () => {
+    await fetchLoans();
+    setRefreshKey(prev => prev + 1);  // ← triggers stats refetch
   };
 
   useEffect(() => {
@@ -35,7 +42,7 @@ function AdminPage() {
   const handleApprove = async (loanId) => {
     try {
       await loanService.updateLoanStatus(loanId, "approved");
-      await fetchLoans();
+      await handleRefresh();   // ← refresh BOTH
     } catch (err) {
       setError("Failed to approve loan: " + err.message);
     }
@@ -44,7 +51,7 @@ function AdminPage() {
   const handleReject = async (loanId) => {
     try {
       await loanService.updateLoanStatus(loanId, "rejected");
-      await fetchLoans();
+      await handleRefresh();   // ← refresh BOTH
     } catch (err) {
       setError("Failed to reject loan: " + err.message);
     }
@@ -63,7 +70,7 @@ function AdminPage() {
             Admin Dashboard
           </h1>
           <button
-            onClick={fetchLoans}
+            onClick={handleRefresh}
             className="bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded"
             disabled={loadingLoans}
           >
@@ -101,7 +108,7 @@ function AdminPage() {
         {/* OVERVIEW */}
         {tab === "overview" && (
           <section>
-            <AdminStatsPanel />
+            <AdminStatsPanel refreshKey={refreshKey} />
           </section>
         )}
 
