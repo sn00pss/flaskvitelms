@@ -74,9 +74,15 @@ def create_payment(user_id, data):
             amount=amount,
             method=data['method'],
             transaction_reference=f"PYMT-{uuid.uuid4().hex[:8].upper()}",
+            status=PaymentStatus.COMPLETED,   # ← payments are completed on submission
         )
         db.session.add(payment)
         db.session.commit()
+
+        # Update loan balance — may mark loan as PAID if fully paid
+        loan.update_balance()
+        db.session.commit()
+
         logger.info(f"Payment {payment.transaction_reference} created for loan {loan.id} by user {user_id}")
         return success_response(
             data={'payment': payment.to_dict()},

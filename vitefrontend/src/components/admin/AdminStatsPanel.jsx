@@ -20,7 +20,7 @@ function AdminStatsPanel({ refreshKey = 0 }) {
       }
     };
     fetchStats();
-  }, [refreshKey]);   // ← refetch when parent bumps refreshKey
+  }, [refreshKey]);   // ← key to auto-refresh
 
   if (loading) return <div className="text-gray-500">Loading stats...</div>;
   if (error) {
