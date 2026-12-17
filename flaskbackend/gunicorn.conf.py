@@ -34,7 +34,18 @@ proc_name = "six3zero-lms-api"
 max_requests = 1000
 max_requests_jitter = 50
 
-def when_ready(server):
+
+def on_starting(server):
     """Called just before the master process is initialized."""
+    server.log.info("=" * 60)
+    server.log.info("Starting SIX3ZERO LMS API")
+    server.log.info(f"Bind: {bind}")
+    server.log.info(f"Workers: {workers}")
+    server.log.info(f"Worker class: {worker_class}")
+    server.log.info("=" * 60)
+
+
+def when_ready(server):
+    """Called just after the server is started."""
     server.log.info(f"Server is ready. Listening on {bind}")
     server.log.info(f"Starting {workers} workers with {threads} threads each.")
