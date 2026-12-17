@@ -7,6 +7,7 @@ import AdminStatsPanel from "../../components/admin/AdminStatsPanel";
 import AdminLoanList from "../../components/admin/AdminLoanList";
 import AdminUserList from "../../components/admin/AdminUserList";
 import AdminAuditLog from "../../components/admin/AdminAuditLog";
+import AdminAnalytics from "../../components/admin/AdminAnalytics";   // ← ADD
 
 function AdminPage() {
   const { user, loading } = useAuth();
@@ -117,6 +118,7 @@ function AdminPage() {
         <div className="flex gap-1 mb-6 border-b border-gray-200">
           {[
             { key: "overview", label: "Overview" },
+            { key: "analytics", label: "Analytics" },   // ← ADD
             { key: "approvals", label: `Approvals (${pendingLoans.length})` },
             { key: "loans", label: `All Loans (${loans.length})` },
             { key: "users", label: `Users (${users.length})` },
@@ -141,6 +143,12 @@ function AdminPage() {
             <AdminStatsPanel refreshKey={refreshKey} />
           </section>
         )}
+
+        {tab === "analytics" && (   // ← ADD
+        <section>
+          <AdminAnalytics refreshKey={refreshKey} />
+        </section>
+      )}
 
         {tab === "approvals" && (
           <section>

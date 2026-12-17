@@ -33,6 +33,16 @@ const adminService = {
       handleApiError(error, "Failed to fetch audit logs");
     }
   },
+
+  // ⬇️ NEW — analytics summary
+  getAnalyticsSummary: async () => {
+    try {
+      const res = await api.get("/analytics/summary");
+      return unwrap(res);
+    } catch (error) {
+      handleApiError(error, "Failed to fetch analytics");
+    }
+  },
 };
 
 export default adminService;

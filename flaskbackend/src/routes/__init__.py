@@ -12,6 +12,7 @@ from .transaction_routes import transaction_bp
 from .notification_routes import notification_bp
 from .meta_routes import meta_bp
 from .report_routes import report_bp
+from .analytics_routes import analytics_bp   # ← ADD
 from src.swagger import create_swagger_blueprint, SWAGGER_URL
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,7 @@ def register_routes(app):
         auth_bp, user_bp, admin_bp,
         loan_bp, payment_bp, transaction_bp,
         notification_bp, meta_bp, report_bp,
+        analytics_bp,   # ← ADD
         static_bp,
     ]
 
@@ -49,11 +51,8 @@ def register_routes(app):
                 f"Failed to register blueprint {bp.name}: {e}",
                 exc_info=True,
             )
-            raise  # re-raise: app won't start cleanly if a route is broken
+            raise
 
-    # Swagger UI — already has /api/docs prefix baked in.
-    # Do NOT pass url_prefix here — that would double it.
-    # Only protect in production (dev = public so you can browse docs).
     try:
         protect_swagger = app.config.get('ENVIRONMENT') == 'production'
         swagger_bp = create_swagger_blueprint(protect=protect_swagger)
