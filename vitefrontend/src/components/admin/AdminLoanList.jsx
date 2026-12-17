@@ -10,19 +10,16 @@ const STATUS_COLORS = {
   closed: "bg-gray-200 text-gray-700",
 };
 
-/**
- * Admin loan management table.
- *
- * Props:
- *   loans: array of loan objects (from loanService.getLoans)
- *   onApprove: (loanId) => Promise
- *   onReject: (loanId) => Promise
- *   onViewDetails: (loanId) => void (optional)
- *   loading: bool
- */
-function AdminLoanList({ loans = [], onApprove, onReject, onViewDetails, loading = false }) {
+function AdminLoanList({
+  loans = [],
+  onApprove,
+  onReject,
+  onDisburse,        // ← NEW
+  onViewDetails,
+  loading = false,
+}) {
   const [busyId, setBusyId] = useState(null);
-  const [confirm, setConfirm] = useState(null); // { loanId, action: "approve" | "reject" }
+  const [confirm, setConfirm] = useState(null); // { loanId, action: "approve" | "reject" | "disburse" }
 
   if (loading) {
     return <div className="text-gray-500 p-4">Loading loans...</div>;
@@ -42,13 +39,41 @@ function AdminLoanList({ loans = [], onApprove, onReject, onViewDetails, loading
     try {
       if (confirm.action === "approve") {
         await onApprove(confirm.loanId);
-      } else {
+      } else if (confirm.action === "reject") {
         await onReject(confirm.loanId);
+      } else if (confirm.action === "disburse") {
+        await onDisburse(confirm.loanId);
       }
     } finally {
       setBusyId(null);
       setConfirm(null);
     }
+  };
+
+  // Dialog content per action
+  const dialogContent = (action, loanId) => {
+    if (action === "approve") {
+      return {
+        title: "Confirm Approval",
+        message: `Approve loan #${loanId}? The borrower will be able to start paying.`,
+        confirmColor: "bg-green-600 hover:bg-green-700",
+      };
+    }
+    if (action === "reject") {
+      return {
+        title: "Confirm Rejection",
+        message: `Reject loan #${loanId}? This cannot be undone.`,
+        confirmColor: "bg-red-600 hover:bg-red-700",
+      };
+    }
+    if (action === "disburse") {
+      return {
+        title: "Confirm Disbursement",
+        message: `Disburse loan #${loanId}? This marks the loan as "active" and the money is now released to the borrower.`,
+        confirmColor: "bg-blue-600 hover:bg-blue-700",
+      };
+    }
+    return { title: "Confirm", message: "", confirmColor: "bg-gray-600" };
   };
 
   return (
@@ -71,6 +96,7 @@ function AdminLoanList({ loans = [], onApprove, onReject, onViewDetails, loading
               const status = (loan.status || "").toLowerCase();
               const statusClass = STATUS_COLORS[status] || "bg-gray-100 text-gray-800";
               const isPending = status === "pending";
+              const isApproved = status === "approved";
               const isBusy = busyId === loan.id;
 
               return (
@@ -100,28 +126,33 @@ function AdminLoanList({ loans = [], onApprove, onReject, onViewDetails, loading
                     </span>
                   </td>
                   <td className="p-2">
-                    <div className="flex gap-1 justify-end">
+                    <div className="flex gap-1 justify-end flex-wrap">
                       {isPending && (
                         <>
                           <button
-                            onClick={() =>
-                              setConfirm({ loanId: loan.id, action: "approve" })
-                            }
+                            onClick={() => setConfirm({ loanId: loan.id, action: "approve" })}
                             className="bg-green-500 hover:bg-green-600 text-white px-2 py-1 rounded text-xs"
                             disabled={isBusy}
                           >
                             Approve
                           </button>
                           <button
-                            onClick={() =>
-                              setConfirm({ loanId: loan.id, action: "reject" })
-                            }
+                            onClick={() => setConfirm({ loanId: loan.id, action: "reject" })}
                             className="bg-red-500 hover:bg-red-600 text-white px-2 py-1 rounded text-xs"
                             disabled={isBusy}
                           >
                             Reject
                           </button>
                         </>
+                      )}
+                      {isApproved && onDisburse && (
+                        <button
+                          onClick={() => setConfirm({ loanId: loan.id, action: "disburse" })}
+                          className="bg-blue-600 hover:bg-blue-700 text-white px-2 py-1 rounded text-xs"
+                          disabled={isBusy}
+                        >
+                          Disburse
+                        </button>
                       )}
                       {onViewDetails && (
                         <button
@@ -141,40 +172,33 @@ function AdminLoanList({ loans = [], onApprove, onReject, onViewDetails, loading
       </div>
 
       {/* Confirmation dialog */}
-      {confirm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg shadow-xl max-w-sm w-full p-6">
-            <h3 className="text-lg font-bold mb-2">
-              Confirm {confirm.action === "approve" ? "Approval" : "Rejection"}
-            </h3>
-            <p className="text-gray-700 mb-4">
-              {confirm.action === "approve"
-                ? `Approve loan #${confirm.loanId}? The borrower will be able to start paying.`
-                : `Reject loan #${confirm.loanId}? This cannot be undone.`}
-            </p>
-            <div className="flex gap-2">
-              <button
-                onClick={() => setConfirm(null)}
-                className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 py-2 rounded"
-                disabled={busyId !== null}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={executeAction}
-                className={`flex-1 text-white py-2 rounded ${
-                  confirm.action === "approve"
-                    ? "bg-green-600 hover:bg-green-700"
-                    : "bg-red-600 hover:bg-red-700"
-                } disabled:opacity-50`}
-                disabled={busyId !== null}
-              >
-                {busyId ? "Processing..." : "Confirm"}
-              </button>
+      {confirm && (() => {
+        const { title, message, confirmColor } = dialogContent(confirm.action, confirm.loanId);
+        return (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-lg shadow-xl max-w-sm w-full p-6">
+              <h3 className="text-lg font-bold mb-2">{title}</h3>
+              <p className="text-gray-700 mb-4">{message}</p>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setConfirm(null)}
+                  className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 py-2 rounded"
+                  disabled={busyId !== null}
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={executeAction}
+                  className={`flex-1 text-white py-2 rounded ${confirmColor} disabled:opacity-50`}
+                  disabled={busyId !== null}
+                >
+                  {busyId ? "Processing..." : "Confirm"}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </>
   );
 }

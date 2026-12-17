@@ -9,6 +9,7 @@ const ACTION_COLORS = {
   loan_created: "bg-blue-100 text-blue-800",
   loan_approved: "bg-green-100 text-green-800",
   loan_rejected: "bg-red-100 text-red-800",
+  loan_disbursed: "bg-teal-100 text-teal-800",
   loan_status_changed: "bg-yellow-100 text-yellow-800",
   payment_created: "bg-orange-100 text-orange-800",
   webhook_processed: "bg-gray-100 text-gray-800",
@@ -22,6 +23,7 @@ const ACTION_LABELS = {
   loan_created: "Loan Created",
   loan_approved: "Loan Approved",
   loan_rejected: "Loan Rejected",
+  loan_disbursed: "Loan Disbursed",           // ← ADD
   loan_status_changed: "Loan Status Changed",
   payment_created: "Payment Created",
   webhook_processed: "Webhook Processed",

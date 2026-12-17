@@ -32,6 +32,9 @@ function LoanDetailsPage() {
   const [loadingPayments, setLoadingPayments] = useState(false);
   const [error, setError] = useState(null);
   const [showPaymentForm, setShowPaymentForm] = useState(false);
+  const [showDisburseConfirm, setShowDisburseConfirm] = useState(false);
+  const [disbursing, setDisbursing] = useState(false);
+  const [disburseError, setDisburseError] = useState(null);
 
   // ---- Fetch loan details ----
   useEffect(() => {
@@ -110,6 +113,21 @@ function LoanDetailsPage() {
     }
   };
 
+  const handleDisburse = async () => {
+    setDisbursing(true);
+    setDisburseError(null);
+    try {
+      await loanService.updateLoanStatus(loan.id, "active");
+      const loanData = await loanService.getLoanDetails(id);
+      setLoan(loanData);
+      setShowDisburseConfirm(false);
+    } catch (err) {
+      setDisburseError(err.message || "Failed to disburse loan");
+    } finally {
+      setDisbursing(false);
+    }
+  };
+
   // ---- Access control for "Make Payment" button ----
   const canPay = () => {
     if (!loan || !user) return false;
@@ -118,6 +136,8 @@ function LoanDetailsPage() {
   };
 
   const canMakePayment = canPay() && loan?.status !== "paid" && loan?.status !== "rejected" && loan?.status !== "closed";
+  const isAdmin = user?.role === "admin";
+  const canDisburse = isAdmin && (loan?.status || "").toLowerCase() === "approved";
 
   // ---- Render ----
   if (loading) {
@@ -203,6 +223,14 @@ function LoanDetailsPage() {
               </p>
             </div>
             <div className="flex gap-2">
+              {canDisburse && (
+                <button
+                  onClick={() => setShowDisburseConfirm(true)}
+                  className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded font-medium"
+                >
+                  Disburse Loan
+                </button>
+              )}
               {canMakePayment && (
                 <button
                   onClick={() => setShowPaymentForm(true)}
@@ -319,6 +347,41 @@ function LoanDetailsPage() {
             onClose={() => setShowPaymentForm(false)}
             onSuccess={handlePaymentSuccess}
           />
+        )}
+
+        {showDisburseConfirm && (
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-lg shadow-xl max-w-sm w-full p-6">
+              <h3 className="text-lg font-bold mb-2">Confirm Disbursement</h3>
+              {disburseError && (
+                <div className="bg-red-100 border border-red-300 text-red-700 rounded px-3 py-2 mb-3 text-sm">
+                  {disburseError}
+                </div>
+              )}
+              <p className="text-gray-700 mb-4">
+                Disburse loan #{loan.id}? This marks the loan as "active" and the money is now released to the borrower.
+              </p>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => {
+                    setShowDisburseConfirm(false);
+                    setDisburseError(null);
+                  }}
+                  className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 py-2 rounded"
+                  disabled={disbursing}
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleDisburse}
+                  className="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-2 rounded disabled:opacity-50"
+                  disabled={disbursing}
+                >
+                  {disbursing ? "Processing..." : "Confirm"}
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </div>

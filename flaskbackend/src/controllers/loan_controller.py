@@ -10,6 +10,14 @@ from src.services.audit_service import log_action   # ← ADD
 
 VALID_STATUSES = {s.value for s in LoanStatus}
 
+# State machine: which transitions are allowed from each state
+VALID_TRANSITIONS = {
+    "pending": {"approved", "rejected"},
+    "approved": {"active", "rejected"},
+    "active": {"paid", "defaulted", "closed"},
+    # Terminal states: paid, rejected, closed, defaulted → no outgoing transitions
+}
+
 
 def create_loan(user_id):
     data = request.get_json() or {}
@@ -101,21 +109,52 @@ def update_loan_status(loan_id):
     data = request.get_json() or {}
     new_status = data.get("status")
     if new_status not in VALID_STATUSES:
-        return error_response("invalid_input", f"Invalid status. Must be one of: {sorted(VALID_STATUSES)}", 400)
+        return error_response(
+            "invalid_input",
+            f"Invalid status. Must be one of: {sorted(VALID_STATUSES)}",
+            400,
+        )
 
     loan = db.session.get(Loan, loan_id)
     if not loan:
         return error_response("not_found", "Loan not found", 404)
 
     old_status = loan.status.value if loan.status else None
+
+    # ⚠️ Validate transition
+    if old_status == new_status:
+        return error_response(
+            "invalid_transition",
+            f"Loan is already '{new_status}'",
+            400,
+        )
+
+    allowed = VALID_TRANSITIONS.get(old_status, set())
+    if new_status not in allowed:
+        if not allowed:
+            return error_response(
+                "invalid_transition",
+                f"Loan is in terminal state '{old_status}' — no further transitions allowed",
+                400,
+            )
+        return error_response(
+            "invalid_transition",
+            f"Cannot transition from '{old_status}' to '{new_status}'. "
+            f"Allowed: {sorted(allowed)}",
+            400,
+        )
+
+    # --- Apply transition ---
     loan.status = LoanStatus(new_status)
     db.session.commit()
 
-    # ✅ AUDIT: loan status changed
+    # ✅ AUDIT: pick the right action name
     if new_status == "approved":
         action = "loan_approved"
     elif new_status == "rejected":
         action = "loan_rejected"
+    elif new_status == "active" and old_status == "approved":
+        action = "loan_disbursed"
     else:
         action = "loan_status_changed"
 
@@ -129,4 +168,4 @@ def update_loan_status(loan_id):
         },
     )
 
-    return success_response({"loan": loan.to_dict()}, "Loan status updated successfully")
+    return success_response({"loan": loan.to_dict()}, f"Loan status changed from '{old_status}' to '{new_status}'")

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import loanService from "../../services/loanService";
 import userService from "../../services/userService";
 import { useAuth } from "../../context/AuthContext";
@@ -10,6 +10,7 @@ import AdminAuditLog from "../../components/admin/AdminAuditLog";
 
 function AdminPage() {
   const { user, loading } = useAuth();
+  const navigate = useNavigate();
   const [loans, setLoans] = useState([]);
   const [users, setUsers] = useState([]);
   const [loadingLoans, setLoadingLoans] = useState(true);
@@ -71,6 +72,15 @@ function AdminPage() {
       await handleRefresh();
     } catch (err) {
       setError("Failed to reject loan: " + err.message);
+    }
+  };
+
+  const handleDisburse = async (loanId) => {
+    try {
+      await loanService.updateLoanStatus(loanId, "active");
+      await handleRefresh();
+    } catch (err) {
+      setError("Failed to disburse loan: " + err.message);
     }
   };
 
@@ -141,6 +151,8 @@ function AdminPage() {
               loans={pendingLoans}
               onApprove={handleApprove}
               onReject={handleReject}
+              onDisburse={handleDisburse}
+              onViewDetails={(loanId) => navigate(`/loans/${loanId}`)}
               loading={loadingLoans}
             />
           </section>
@@ -153,6 +165,8 @@ function AdminPage() {
               loans={loans}
               onApprove={handleApprove}
               onReject={handleReject}
+              onDisburse={handleDisburse}
+              onViewDetails={(loanId) => navigate(`/loans/${loanId}`)}
               loading={loadingLoans}
             />
           </section>
