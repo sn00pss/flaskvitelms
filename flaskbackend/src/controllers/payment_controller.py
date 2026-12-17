@@ -7,6 +7,7 @@ from src.models.loan import Loan
 from src.enums import PaymentStatus
 from src.extensions import db
 from src.utils.response import success_response, error_response
+from src.services.audit_service import log_action
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +75,7 @@ def create_payment(user_id, data):
             amount=amount,
             method=data['method'],
             transaction_reference=f"PYMT-{uuid.uuid4().hex[:8].upper()}",
-            status=PaymentStatus.COMPLETED,   # ← payments are completed on submission
+            status=PaymentStatus.COMPLETED,
         )
         db.session.add(payment)
         db.session.commit()
@@ -84,6 +85,19 @@ def create_payment(user_id, data):
         db.session.commit()
 
         logger.info(f"Payment {payment.transaction_reference} created for loan {loan.id} by user {user_id}")
+
+        # ✅ AUDIT: payment created
+        log_action(
+            user_id=user_id,
+            action="payment_created",
+            details={
+                "payment_id": payment.id,
+                "loan_id": loan.id,
+                "amount": amount,
+                "reference": payment.transaction_reference,
+            },
+        )
+
         return success_response(
             data={'payment': payment.to_dict()},
             message='Payment initiated',
@@ -156,4 +170,16 @@ def process_payment_webhook(data, signature_valid):
 
     db.session.commit()
     logger.info(f"Webhook processed: {transaction_ref} → {new_status.value}")
+
+    # ✅ AUDIT: webhook processed (system action — no user_id)
+    log_action(
+        user_id=None,
+        action="webhook_processed",
+        details={
+            "payment_id": payment.id,
+            "transaction_reference": transaction_ref,
+            "new_status": new_status.value,
+        },
+    )
+
     return success_response(message='Webhook processed successfully')

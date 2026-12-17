@@ -9,6 +9,7 @@ from src.models.user import User
 from src.extensions import db
 from src.services.email_service import send_verification_email, send_password_reset_email
 from src.services.auth_service import blacklist_token
+from src.services.audit_service import log_action
 from src.utils.response import success_response, error_response
 from src.utils.validators import validate_password, validate_email
 
@@ -61,7 +62,7 @@ def register():
     user = User(
         email=data['email'],
         name=data['name'].strip(),
-        role='user',   # ← forced to 'user', not client-provided
+        role='user',
         is_active=True,
     )
     user.set_password(data['password'])
@@ -70,9 +71,19 @@ def register():
     try:
         db.session.add(user)
         db.session.commit()
-    except Exception as e:
+    except Exception:
         db.session.rollback()
         return error_response('server_error', "Registration failed", 500)
+
+    # ✅ AUDIT: user registered
+    log_action(
+        user_id=user.id,
+        action="user_registered",
+        details={
+            "email": user.email,
+            "role": user.role,
+        },
+    )
 
     send_verification_email(user)
     return success_response(

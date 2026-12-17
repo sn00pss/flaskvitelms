@@ -2,6 +2,8 @@ from src.models.user import User
 from src.extensions import db
 from src.utils.response import success_response, error_response
 from src.utils.validators import validate_name, validate_email, validate_password
+from flask_jwt_extended import get_jwt_identity   # ← ADD (if not already imported)
+from src.services.audit_service import log_action   # ← ADD
 
 VALID_ROLES = ("user", "staff", "admin")
 
@@ -105,8 +107,22 @@ def update_user_role(user_id, new_role):
     user = _find_user(user_id)
     if not user:
         return error_response('user_not_found', "User not found", 404)
+
+    old_role = user.role
     user.role = new_role
     db.session.commit()
+
+    # ✅ AUDIT: role changed
+    log_action(
+        user_id=get_jwt_identity(),
+        action="user_role_changed",
+        details={
+            "target_user_id": int(user_id),
+            "old_role": old_role,
+            "new_role": new_role,
+        },
+    )
+
     return success_response(message=f'User {user_id} role updated to {new_role}', data={'user': user.to_dict()})
 
 
@@ -114,7 +130,20 @@ def deactivate_user(user_id):
     user = _find_user(user_id)
     if not user:
         return error_response('user_not_found', "User not found", 404)
+
     user.is_active = not user.is_active
     db.session.commit()
+
     status = "deactivated" if not user.is_active else "activated"
+
+    # ✅ AUDIT: user activated/deactivated
+    log_action(
+        user_id=get_jwt_identity(),
+        action=f"user_{status}",
+        details={
+            "target_user_id": int(user_id),
+            "is_active": user.is_active,
+        },
+    )
+
     return success_response(message=f'User {user_id} {status} successfully', data={'user': user.to_dict()})

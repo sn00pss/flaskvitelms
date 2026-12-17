@@ -6,6 +6,7 @@ import { useAuth } from "../../context/AuthContext";
 import AdminStatsPanel from "../../components/admin/AdminStatsPanel";
 import AdminLoanList from "../../components/admin/AdminLoanList";
 import AdminUserList from "../../components/admin/AdminUserList";
+import AdminAuditLog from "../../components/admin/AdminAuditLog";
 
 function AdminPage() {
   const { user, loading } = useAuth();
@@ -44,7 +45,7 @@ function AdminPage() {
   const handleRefresh = async () => {
     await fetchLoans();
     await fetchUsers();
-    setRefreshKey(prev => prev + 1);
+    setRefreshKey((prev) => prev + 1);
   };
 
   useEffect(() => {
@@ -76,7 +77,9 @@ function AdminPage() {
   if (loading) return <div>Loading...</div>;
   if (!user || user.role !== "admin") return <Navigate to="/unauthorized" />;
 
-  const pendingLoans = loans.filter((l) => (l.status || "").toLowerCase() === "pending");
+  const pendingLoans = loans.filter(
+    (l) => (l.status || "").toLowerCase() === "pending"
+  );
 
   return (
     <div className="flex flex-col items-center min-h-screen bg-gray-100 p-4">
@@ -107,6 +110,7 @@ function AdminPage() {
             { key: "approvals", label: `Approvals (${pendingLoans.length})` },
             { key: "loans", label: `All Loans (${loans.length})` },
             { key: "users", label: `Users (${users.length})` },
+            { key: "audit", label: "Audit Log" },
           ].map((t) => (
             <button
               key={t.key}
@@ -144,9 +148,7 @@ function AdminPage() {
 
         {tab === "loans" && (
           <section>
-            <h2 className="text-xl font-bold text-red-700 mb-3">
-              All Loans
-            </h2>
+            <h2 className="text-xl font-bold text-red-700 mb-3">All Loans</h2>
             <AdminLoanList
               loans={loans}
               onApprove={handleApprove}
@@ -166,6 +168,13 @@ function AdminPage() {
               loading={loadingUsers}
               onUsersUpdated={fetchUsers}
             />
+          </section>
+        )}
+
+        {tab === "audit" && (
+          <section>
+            <h2 className="text-xl font-bold text-red-700 mb-3">Audit Log</h2>
+            <AdminAuditLog refreshKey={refreshKey} />
           </section>
         )}
       </div>
