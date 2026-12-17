@@ -15,6 +15,7 @@ import {
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
 import { useAuth } from "../../context/AuthContext";
+import { Link } from "react-router-dom";
 import transactionService from "../../services/transactionService";
 import loanService from "../../services/loanService";
 import LoanApplicationForm from "../../components/LoanApplicationForm";
@@ -326,6 +327,14 @@ function UserDashboard() {
               >
                 Make Payment
               </button>
+            )}
+            {loanId && (
+              <Link
+                to={`/loans/${loanId}`}
+                className="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded"
+              >
+                View Full Details →
+              </Link>
             )}
             <button
               onClick={() => setShowApplyForm(true)}

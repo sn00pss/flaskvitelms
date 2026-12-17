@@ -13,12 +13,12 @@ import ProtectedRoute from "../components/ProtectedRoute";
 import LoadingSpinner from "../components/LoadingSpinner";
 import ErrorBoundary from "./ErrorBoundary";
 import LogoutListener from "../components/LogoutListener";
-// NOTE: global.css is imported in main.jsx — no need to import again here
 
 // Lazy-loaded pages
 const LoginPage = lazy(() => import("../pages/auth/LoginPage"));
 const HomePage = lazy(() => import("../pages/HomePage"));
 const LoanPage = lazy(() => import("../pages/user/LoanPage"));
+const LoanDetailsPage = lazy(() => import("../pages/user/LoanDetailsPage")); // ← NEW
 const AdminPage = lazy(() => import("../pages/admin/AdminPage"));
 const UnauthorizedPage = lazy(() => import("../pages/auth/UnauthorizedPage"));
 const NotFoundPage = lazy(() => import("../pages/NotFoundPage"));
@@ -26,19 +26,18 @@ const SignupPage = lazy(() => import("../pages/auth/SignupPage"));
 const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
 
 // React Query DevTools — only in development
-// ✅ Vite-native: import.meta.env.DEV (not process.env.NODE_ENV)
 const ReactQueryDevtools = import.meta.env.DEV
   ? lazy(() =>
       import("@tanstack/react-query-devtools").then((module) => ({
         default: module.ReactQueryDevtools,
       }))
     )
-  : () => null; // No-op component in production
+  : () => null;
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 5 * 60 * 1000, // 5 minutes
+      staleTime: 5 * 60 * 1000,
       retry: (failureCount, error) => {
         if ([401, 403].includes(error?.response?.status)) return false;
         return failureCount < 2;
@@ -47,9 +46,7 @@ const queryClient = new QueryClient({
       refetchOnReconnect: true,
       refetchOnMount: true,
     },
-    mutations: {
-      retry: false,
-    },
+    mutations: { retry: false },
   },
 });
 
@@ -105,6 +102,15 @@ function App() {
                           </ProtectedRoute>
                         }
                       />
+                      {/* ✅ NEW: Loan details page */}
+                      <Route
+                        path="/loans/:id"
+                        element={
+                          <ProtectedRoute>
+                            <LoanDetailsPage />
+                          </ProtectedRoute>
+                        }
+                      />
                       <Route
                         path="/admin"
                         element={
@@ -129,7 +135,6 @@ function App() {
                   </Suspense>
                 </div>
 
-                {/* DevTools — only in development */}
                 {import.meta.env.DEV && (
                   <Suspense fallback={null}>
                     <ReactQueryDevtools initialIsOpen={false} position="bottom-right" />
