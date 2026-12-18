@@ -1,10 +1,11 @@
 import os
 import logging
 from logging.handlers import RotatingFileHandler
+from pathlib import Path
 from dotenv import load_dotenv
 
-from src.swagger import register_swagger_commands
 from flask import Flask
+from src.swagger import register_swagger_commands
 from src.extensions import db, jwt, mail, cors, limiter, migrate
 from src.routes import register_routes
 from src.config import Config
@@ -12,34 +13,30 @@ from src.utils.jwt_handler import configure_jwt
 from src.utils.error_handlers import register_error_handlers
 from src.utils.rate_limiting import configure_limiter
 
-project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-env_path = os.path.join(project_root, ".env")
-load_dotenv(env_path)
+project_root = Path(__file__).resolve().parent.parent
+load_dotenv(project_root / ".env")
 
 
 def create_app(config_class=Config):
-    app = Flask(__name__, instance_relative_config=True)
+    app = Flask(
+        __name__,
+        instance_path=str(project_root / "instance"),
+        instance_relative_config=True,
+    )
     app.config.from_object(config_class)
+    config_class.init_app(app)
 
-    os.makedirs(os.path.join(app.instance_path, "logs"), exist_ok=True)
+    logs_dir = Path(app.instance_path) / "logs"
+    logs_dir.mkdir(parents=True, exist_ok=True)
 
-    # ============================================================
-    # Initialize Flask extensions
-    # ============================================================
     db.init_app(app)
     migrate.init_app(app, db)
     jwt.init_app(app)
     mail.init_app(app)
 
-    # ============================================================
-    # JWT callbacks + error handlers
-    # ============================================================
     configure_jwt(jwt)
     register_error_handlers(app)
 
-    # ============================================================
-    # CORS
-    # ============================================================
     allowed_origins = app.config.get("CORS_ORIGINS", ["http://localhost:3000"])
     cors.init_app(
         app,
@@ -47,25 +44,18 @@ def create_app(config_class=Config):
         supports_credentials=True,
     )
 
-    # ============================================================
-    # Routes + Swagger CLI (MUST run BEFORE configure_limiter)
-    # ============================================================
     register_routes(app)
     register_swagger_commands(app)
 
-    # ============================================================
-    # Rate limiting (AFTER routes — needs to look up endpoint names)
-    # ============================================================
     if limiter:
-        configure_limiter(limiter, app)   # sets config + exemptions
-        limiter.init_app(app)              # enables the limiter
+        configure_limiter(limiter, app)
+        limiter.init_app(app)
 
-    # ============================================================
-    # Production logging
-    # ============================================================
     if not app.debug:
-        log_path = os.path.join(app.instance_path, "logs", "server.log")
-        file_handler = RotatingFileHandler(log_path, maxBytes=10240, backupCount=10)
+        log_path = logs_dir / "server.log"
+        file_handler = RotatingFileHandler(
+            log_path, maxBytes=10240, backupCount=10
+        )
         file_handler.setFormatter(
             logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s")
         )
@@ -73,7 +63,11 @@ def create_app(config_class=Config):
         app.logger.addHandler(file_handler)
         app.logger.setLevel(logging.INFO)
 
-    print(f"Flask app created. ENV: {app.config.get('ENVIRONMENT')} | Debug: {app.debug}")
+    app.logger.info(
+        "Flask app created. ENV: %s | Debug: %s",
+        app.config.get("ENVIRONMENT"),
+        app.debug,
+    )
     return app
 
 
@@ -81,6 +75,6 @@ if __name__ == "__main__":
     app = create_app()
     app.run(
         host="0.0.0.0",
-        port=app.config.get("PORT", 5000),
+        port=int(os.getenv("PORT", 5000)),
         debug=app.config.get("DEBUG", True),
     )
