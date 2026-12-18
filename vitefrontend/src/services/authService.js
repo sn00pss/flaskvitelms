@@ -1,23 +1,31 @@
+// C:\Users\frban\Documents\SIX3ZERO-LMS\vitefrontend\src\services\authService.js
 import api from "./api";
 
+const ACCESS_KEY = "access_token";
+const REFRESH_KEY = "refresh_token";
+
 const authService = {
-  getToken: () => sessionStorage.getItem("access_token"),
-  getRefreshToken: () => sessionStorage.getItem("refresh_token"),
+  getToken: () => sessionStorage.getItem(ACCESS_KEY),
+  getRefreshToken: () => sessionStorage.getItem(REFRESH_KEY),
 
   setTokens: (access, refresh) => {
-    if (access) sessionStorage.setItem("access_token", access);
-    if (refresh) sessionStorage.setItem("refresh_token", refresh);
+    if (typeof access === "object" && access !== null) {
+      const { access_token, refresh_token } = access;
+      if (access_token) sessionStorage.setItem(ACCESS_KEY, access_token);
+      if (refresh_token) sessionStorage.setItem(REFRESH_KEY, refresh_token);
+      return;
+    }
+    if (access) sessionStorage.setItem(ACCESS_KEY, access);
+    if (refresh) sessionStorage.setItem(REFRESH_KEY, refresh);
   },
 
   login: async (credentials) => {
     try {
       const res = await api.post("/auth/login", credentials);
-
-      // res is already the backend's response object due to api.js interceptor
-      // Unwrap from .data field
-      const access_token = res?.data?.access_token;
-      const refresh_token = res?.data?.refresh_token;
-      const user = res?.data?.user;
+      const payload = res?.data ?? res;
+      const access_token = payload?.access_token;
+      const refresh_token = payload?.refresh_token;
+      const user = payload?.user;
 
       if (!access_token || !refresh_token) {
         console.error("Login response received:", res);
@@ -25,12 +33,11 @@ const authService = {
       }
 
       authService.setTokens(access_token, refresh_token);
-
       return { user, access_token, refresh_token };
-
     } catch (error) {
       const msg =
         error.response?.data?.message ||
+        error.response?.data?.error ||
         error.message ||
         "Login failed. Please check your credentials.";
       throw new Error(msg);
@@ -40,26 +47,41 @@ const authService = {
   register: async (data) => {
     try {
       const res = await api.post("/auth/register", data);
-      return res.data;
+      return res?.data ?? res;
     } catch (error) {
       const msg =
         error.response?.data?.message ||
+        error.response?.data?.error ||
         error.message ||
         "Registration failed.";
       throw new Error(msg);
     }
   },
 
-  logout: () => {
-    sessionStorage.removeItem("access_token");
-    sessionStorage.removeItem("refresh_token");
-    window.dispatchEvent(new Event("auth-logout"));
+  logout: async () => {
+    // Best-effort server-side blacklist (ignore failure)
+    try {
+      if (authService.getToken()) {
+        await api.post("/auth/logout");
+      }
+    } catch (_) {
+      /* ignore */
+    }
+
+    const hadSession =
+      sessionStorage.getItem(ACCESS_KEY) || sessionStorage.getItem(REFRESH_KEY);
+    sessionStorage.removeItem(ACCESS_KEY);
+    sessionStorage.removeItem(REFRESH_KEY);
+    if (hadSession) {
+      window.dispatchEvent(new Event("auth-logout"));
+    }
   },
 
   getCurrentUser: async () => {
     try {
       const res = await api.get("/users/profile");
-      return res?.data?.user || null;
+      const payload = res?.data ?? res;
+      return payload?.user ?? payload ?? null;
     } catch (error) {
       const msg =
         error.response?.data?.message ||
@@ -72,7 +94,7 @@ const authService = {
   verifyEmail: async (token) => {
     try {
       const res = await api.get(`/auth/verify/${token}`);
-      return res.data;
+      return res?.data ?? res;
     } catch (error) {
       const msg =
         error.response?.data?.message ||
@@ -85,31 +107,30 @@ const authService = {
   refreshToken: async () => {
     const refresh = authService.getRefreshToken();
     if (!refresh) {
-      authService.logout();
+      await authService.logout();
       throw new Error("Session expired. Please log in again.");
     }
 
     try {
-      // /auth/refresh expects a POST with the refresh token.
-      // If backend expects the token in JSON: { refresh_token: ... }
+      // Backend accepts refresh_token in JSON body (and rotates both tokens)
       const res = await api.post("/auth/refresh", { refresh_token: refresh });
-
-      const access_token = res?.data?.access_token;
+      const payload = res?.data ?? res;
+      const access_token = payload?.access_token;
+      const new_refresh = payload?.refresh_token;
 
       if (!access_token) throw new Error("Invalid refresh response.");
 
-      sessionStorage.setItem("access_token", access_token);
-
+      authService.setTokens(access_token, new_refresh);
       return access_token;
     } catch (error) {
-      authService.logout();
+      await authService.logout();
       const msg =
         error.response?.data?.message ||
         error.message ||
         "Session expired. Please log in again.";
       throw new Error(msg);
     }
-  }
+  },
 };
 
 export default authService;

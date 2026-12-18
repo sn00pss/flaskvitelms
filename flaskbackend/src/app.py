@@ -4,7 +4,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from dotenv import load_dotenv
 
-from flask import Flask
+from flask import Flask, app
 from src.swagger import register_swagger_commands
 from src.extensions import db, jwt, mail, cors, limiter, migrate
 from src.routes import register_routes
@@ -37,11 +37,18 @@ def create_app(config_class=Config):
     configure_jwt(jwt)
     register_error_handlers(app)
 
-    allowed_origins = app.config.get("CORS_ORIGINS", ["http://localhost:3000"])
+    raw_origins = app.config.get("CORS_ORIGINS", "http://localhost:3000,http://localhost:5173")
+    if isinstance(raw_origins, str):
+        allowed_origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
+    else:
+        allowed_origins = list(raw_origins)
+    
     cors.init_app(
         app,
         resources={r"/api/*": {"origins": allowed_origins}},
         supports_credentials=True,
+        allow_headers=["Content-Type", "Authorization"],
+        methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     )
 
     register_routes(app)
