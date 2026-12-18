@@ -11,10 +11,11 @@ import { AuthProvider } from "../context/AuthContext";
 import { LoanProvider } from "../context/LoanContext";
 import { NotificationProvider } from "../context/NotificationContext";
 import ProtectedRoute from "../components/ProtectedRoute";
+import GuestRoute from "../components/GuestRoute"; // ✅ NEW
 import LoadingSpinner from "../components/LoadingSpinner";
 import ErrorBoundary from "./ErrorBoundary";
 import LogoutListener from "../components/LogoutListener";
-import Navbar from "../components/Navbar"; // ✅ NEW
+import Navbar from "../components/Navbar";
 
 const LoginPage = lazy(() => import("../pages/auth/LoginPage"));
 const HomePage = lazy(() => import("../pages/HomePage"));
@@ -25,6 +26,7 @@ const UnauthorizedPage = lazy(() => import("../pages/auth/UnauthorizedPage"));
 const NotFoundPage = lazy(() => import("../pages/NotFoundPage"));
 const SignupPage = lazy(() => import("../pages/auth/SignupPage"));
 const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
+const VerifyEmailPage = lazy(() => import("../pages/auth/VerifyEmailPage")); // ✅ NEW
 
 const ReactQueryDevtools = import.meta.env.DEV
   ? lazy(() =>
@@ -78,14 +80,31 @@ function App() {
             <LoanProvider>
               <Router>
                 <LogoutListener />
-                <Navbar /> {/* ✅ Global nav with Logout */}
+                <Navbar />
                 <div className="app-container">
                   <Suspense fallback={<LoadingSpinner fullPage />}>
                     <Routes>
-                      <Route path="/login" element={<LoginPage />} />
-                      <Route path="/signup" element={<SignupPage />} />
+                      {/* Public routes (redirect to dashboard if logged in) */}
+                      <Route
+                        path="/login"
+                        element={
+                          <GuestRoute>
+                            <LoginPage />
+                          </GuestRoute>
+                        }
+                      />
+                      <Route
+                        path="/signup"
+                        element={
+                          <GuestRoute>
+                            <SignupPage />
+                          </GuestRoute>
+                        }
+                      />
                       <Route path="/unauthorized" element={<UnauthorizedPage />} />
+                      <Route path="/verify/:token" element={<VerifyEmailPage />} />
 
+                      {/* Protected routes */}
                       <Route
                         path="/"
                         element={

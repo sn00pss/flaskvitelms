@@ -1,6 +1,6 @@
 // C:\Users\frban\Documents\SIX3ZERO-LMS\vitefrontend\src\pages\auth\LoginPage.jsx
 import React from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useLocation } from "react-router-dom";
 import { Formik, Form, Field, ErrorMessage } from "formik";
 import * as Yup from "yup";
 import { useAuth } from "../../context/AuthContext";
@@ -8,6 +8,8 @@ import { useAuth } from "../../context/AuthContext";
 export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const flashMessage = location.state?.message;
 
   const LoginSchema = Yup.object().shape({
     email: Yup.string()
@@ -27,6 +29,15 @@ export default function LoginPage() {
           Log In
         </div>
 
+        {flashMessage && (
+          <div
+            className="bg-green-50 border border-green-300 text-green-700 px-4 py-2 rounded mb-4 text-sm"
+            aria-live="polite"
+          >
+            {flashMessage}
+          </div>
+        )}
+
         <Formik
           initialValues={{ email: "", password: "" }}
           validationSchema={LoginSchema}
@@ -35,7 +46,7 @@ export default function LoginPage() {
             setSubmitting(true);
             try {
               await login(values);
-              navigate("/dashboard");
+              navigate("/dashboard", { replace: true });
             } catch (err) {
               const errorMessage =
                 err?.message ||
@@ -48,7 +59,7 @@ export default function LoginPage() {
             }
           }}
         >
-          {({ isSubmitting, status }) => (
+          {({ isSubmitting, status, setStatus, handleChange }) => (
             <Form style={{ width: "100%" }}>
               {status && (
                 <div className="error" aria-live="polite">
@@ -63,6 +74,10 @@ export default function LoginPage() {
                   id="email"
                   name="email"
                   autoComplete="email"
+                  onChange={(e) => {
+                    handleChange(e);
+                    if (status) setStatus("");
+                  }}
                 />
                 <ErrorMessage name="email" component="div" className="error" />
               </div>
@@ -74,6 +89,10 @@ export default function LoginPage() {
                   id="password"
                   name="password"
                   autoComplete="current-password"
+                  onChange={(e) => {
+                    handleChange(e);
+                    if (status) setStatus("");
+                  }}
                 />
                 <ErrorMessage
                   name="password"
@@ -89,6 +108,10 @@ export default function LoginPage() {
               <div className="auth-link">
                 Don&apos;t have an account? <Link to="/signup">Sign up</Link>
               </div>
+              {/* Optional: uncomment once password-reset page exists */}
+              {/* <div className="auth-link mt-2 text-sm">
+                <Link to="/forgot-password">Forgot password?</Link>
+              </div> */}
             </Form>
           )}
         </Formik>
