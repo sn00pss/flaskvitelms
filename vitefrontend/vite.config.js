@@ -1,3 +1,4 @@
+// C:\Users\frban\Documents\SIX3ZERO-LMS\vitefrontend\vite.config.js
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
@@ -12,60 +13,21 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       VitePWA({
+        // Using custom SW at src/sw.js (injectManifest strategy).
+        // Caching rules live in src/sw.js — do NOT put a workbox block here,
+        // it's ignored in injectManifest mode.
         strategies: "injectManifest",
         injectRegister: "auto",
         srcDir: "src",
         filename: "sw.js",
         injectManifest: {
           rollupFormat: "es",
+          globPatterns: ["**/*.{js,css,html,json,png,svg,woff2,ttf}"],
         },
         manifestFilename: "manifest.webmanifest",
         registerType: "autoUpdate",
-        // ⚠️ Keep disabled in dev to avoid stale-asset caching while coding.
-        // Enable only when actively developing the service worker itself.
         devOptions: {
           enabled: false,
-        },
-        workbox: {
-          globPatterns: ["**/*.{js,css,html,json,png,svg,woff2,ttf}"],
-          cleanupOutdatedCaches: true,
-          skipWaiting: true,
-          clientsClaim: true,
-          runtimeCaching: [
-            // ---- AUTH: never cache (role/email/active status must be live) ----
-            {
-              urlPattern: ({ url }) => url.pathname.startsWith("/api/auth/"),
-              handler: "NetworkOnly",
-            },
-            // ---- OTHER API: network first, fall back to cache on slow/offline ----
-            {
-              urlPattern: ({ url }) => url.pathname.startsWith("/api/"),
-              handler: "NetworkFirst",
-              options: {
-                cacheName: "api-cache",
-                networkTimeoutSeconds: 3,
-                cacheableResponse: { statuses: [200] },
-              },
-            },
-            // ---- IMAGES: cache first (safe — images don't change) ----
-            {
-              urlPattern: /\.(?:png|jpg|jpeg|svg|gif|webp|avif)$/i,
-              handler: "CacheFirst",
-              options: {
-                cacheName: "image-cache",
-                expiration: { maxEntries: 100, maxAgeSeconds: 30 * 24 * 60 * 60 },
-              },
-            },
-            // ---- STATIC ASSETS: stale-while-revalidate (JS/CSS bundles) ----
-            {
-              urlPattern: /\.(?:js|css|woff2|ttf)$/i,
-              handler: "StaleWhileRevalidate",
-              options: {
-                cacheName: "static-assets",
-                expiration: { maxEntries: 60, maxAgeSeconds: 30 * 24 * 60 * 60 },
-              },
-            },
-          ],
         },
         manifest: {
           name: "Loan Management System",
