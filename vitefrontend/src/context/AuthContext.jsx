@@ -1,3 +1,4 @@
+// C:\Users\frban\Documents\SIX3ZERO-LMS\vitefrontend\src\context\AuthContext.jsx
 import React, { createContext, useState, useEffect, useCallback } from "react";
 import authService from "@/services/authService";
 
@@ -12,10 +13,9 @@ export const AuthProvider = ({ children }) => {
       const token = authService.getToken();
       if (!token) {
         setUser(null);
-        authService.logout(); // Clear tokens if any
+        authService.logout();
         return;
       }
-
       const userData = await authService.getCurrentUser();
       setUser(userData);
     } catch {
@@ -28,22 +28,25 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     checkAuth();
-    // Listen to logout event to sync tabs
-    window.addEventListener("auth-logout", () => setUser(null));
-    return () =>
-      window.removeEventListener("auth-logout", () => setUser(null));
+
+    // Named handler so removeEventListener actually removes the same fn
+    const handleLogoutEvent = () => setUser(null);
+    window.addEventListener("auth-logout", handleLogoutEvent);
+    return () => {
+      window.removeEventListener("auth-logout", handleLogoutEvent);
+    };
   }, [checkAuth]);
 
   const login = async (credentials) => {
     const loginResult = await authService.login(credentials);
     setUser(loginResult.user);
-    return loginResult; // return whole result, including tokens if needed
+    return loginResult;
   };
 
-  const logout = () => {
-    authService.logout();
+  const logout = useCallback(async () => {
+    await authService.logout(); // awaits server blacklist best-effort
     setUser(null);
-  };
+  }, []);
 
   const refreshUser = useCallback(async () => {
     try {
@@ -51,7 +54,7 @@ export const AuthProvider = ({ children }) => {
       setUser(userData);
     } catch {
       setUser(null);
-      authService.logout();
+      await authService.logout();
     }
   }, []);
 
@@ -63,14 +66,7 @@ export const AuthProvider = ({ children }) => {
 
   return (
     <AuthContext.Provider
-      value={{
-        user,
-        loading,
-        login,
-        logout,
-        refreshUser,
-        refreshToken
-      }}
+      value={{ user, loading, login, logout, refreshUser, refreshToken }}
     >
       {children}
     </AuthContext.Provider>

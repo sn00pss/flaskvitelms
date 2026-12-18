@@ -1,3 +1,4 @@
+// C:\Users\frban\Documents\SIX3ZERO-LMS\vitefrontend\src\app\App.jsx
 import { Suspense, lazy } from "react";
 import {
   BrowserRouter as Router,
@@ -13,19 +14,18 @@ import ProtectedRoute from "../components/ProtectedRoute";
 import LoadingSpinner from "../components/LoadingSpinner";
 import ErrorBoundary from "./ErrorBoundary";
 import LogoutListener from "../components/LogoutListener";
+import Navbar from "../components/Navbar"; // ✅ NEW
 
-// Lazy-loaded pages
 const LoginPage = lazy(() => import("../pages/auth/LoginPage"));
 const HomePage = lazy(() => import("../pages/HomePage"));
 const LoanPage = lazy(() => import("../pages/user/LoanPage"));
-const LoanDetailsPage = lazy(() => import("../pages/user/LoanDetailsPage")); // ← NEW
+const LoanDetailsPage = lazy(() => import("../pages/user/LoanDetailsPage"));
 const AdminPage = lazy(() => import("../pages/admin/AdminPage"));
 const UnauthorizedPage = lazy(() => import("../pages/auth/UnauthorizedPage"));
 const NotFoundPage = lazy(() => import("../pages/NotFoundPage"));
 const SignupPage = lazy(() => import("../pages/auth/SignupPage"));
 const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
 
-// React Query DevTools — only in development
 const ReactQueryDevtools = import.meta.env.DEV
   ? lazy(() =>
       import("@tanstack/react-query-devtools").then((module) => ({
@@ -78,6 +78,7 @@ function App() {
             <LoanProvider>
               <Router>
                 <LogoutListener />
+                <Navbar /> {/* ✅ Global nav with Logout */}
                 <div className="app-container">
                   <Suspense fallback={<LoadingSpinner fullPage />}>
                     <Routes>
@@ -85,7 +86,6 @@ function App() {
                       <Route path="/signup" element={<SignupPage />} />
                       <Route path="/unauthorized" element={<UnauthorizedPage />} />
 
-                      {/* Protected Routes */}
                       <Route
                         path="/"
                         element={
@@ -102,7 +102,6 @@ function App() {
                           </ProtectedRoute>
                         }
                       />
-                      {/* ✅ NEW: Loan details page */}
                       <Route
                         path="/loans/:id"
                         element={
@@ -128,7 +127,6 @@ function App() {
                         }
                       />
 
-                      {/* 404 */}
                       <Route path="/404" element={<NotFoundPage />} />
                       <Route path="*" element={<Navigate to="/404" replace />} />
                     </Routes>
