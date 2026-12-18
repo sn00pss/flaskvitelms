@@ -1,16 +1,21 @@
+// C:\Users\frban\Documents\SIX3ZERO-LMS\vitefrontend\src\pages\auth\UnauthorizedPage.jsx
 import React from "react";
 import { Link } from "react-router-dom";
 
 function UnauthorizedPage() {
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-linear-to-b from-red-50 via-white to-gray-100 p-4">
-      <div className="w-full max-w-md bg-white p-8 rounded-2xl shadow-xl text-center" role="alert" aria-label="Unauthorized Access">
+      <div
+        className="w-full max-w-md bg-white p-8 rounded-2xl shadow-xl text-center"
+        role="alert"
+        aria-label="Unauthorized Access"
+      >
         <div className="mb-4">
           <span className="inline-block text-5xl font-extrabold text-red-700">403</span>
         </div>
         <h2 className="text-2xl font-bold text-red-500 mb-3">Unauthorized</h2>
         <p className="text-lg text-gray-700 mb-6">
-          You don’t have permission to access this page.
+          You don't have permission to access this page.
         </p>
         <Link
           to="/"
