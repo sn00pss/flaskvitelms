@@ -123,6 +123,7 @@ function AdminPage() {
             { key: "loans", label: `All Loans (${loans.length})` },
             { key: "users", label: `Users (${users.length})` },
             { key: "audit", label: "Audit Log" },
+            { key: "reports", label: "Reports" },
           ].map((t) => (
             <button
               key={t.key}
@@ -197,6 +198,23 @@ function AdminPage() {
           <section>
             <h2 className="text-xl font-bold text-red-700 mb-3">Audit Log</h2>
             <AdminAuditLog refreshKey={refreshKey} />
+          </section>
+        )}
+
+        {tab === "reports" && (
+          <section>
+            <h2 className="text-xl font-bold text-red-700 mb-3">Reports &amp; Exports</h2>
+            <p className="text-gray-600 mb-4 text-sm">
+              Download CSV / PDF of loans and payments.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={() => window.open("/admin/reports", "_blank")}
+                className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded font-medium"
+              >
+                Open Reports Page →
+              </button>
+            </div>
           </section>
         )}
       </div>
