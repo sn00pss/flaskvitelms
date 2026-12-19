@@ -4,7 +4,6 @@ import loanService from "../../services/loanService";
 import paymentService from "../../services/paymentService";
 import RepaymentScheduleTable from "../../components/RepaymentScheduleTable";
 import BalanceChart from "../../components/BalanceChart";
-import LoanSummaryStats from "../../components/LoanSummaryStats";
 import PaymentForm from "../../components/PaymentForm";
 import LoadingSpinner from "../../components/LoadingSpinner";
 import { useAuth } from "../../context/AuthContext";
@@ -242,39 +241,55 @@ function LoanDetailsPage() {
             </div>
           </div>
 
-          {/* Key values */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-4">
-            <div className="bg-gray-50 p-3 rounded">
-              <div className="text-xs text-gray-500 uppercase">Amount</div>
-              <div className="text-lg font-bold text-gray-900">
-                ₱{Number(loan.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-              </div>
+        </div>
+
+        {/* ==== Current balance / payments summary ==== */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+          <div className="bg-white rounded-2xl shadow-lg p-5 border-l-4 border-red-600">
+            <div className="text-xs text-gray-500 uppercase tracking-wide mb-1">
+              Original Amount
             </div>
-            <div className="bg-gray-50 p-3 rounded">
-              <div className="text-xs text-gray-500 uppercase">Interest Rate</div>
-              <div className="text-lg font-bold text-gray-900">{loan.interest_rate}%</div>
+            <div className="text-2xl font-bold text-gray-900">
+              ₱{Number(loan.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
             </div>
-            <div className="bg-gray-50 p-3 rounded">
-              <div className="text-xs text-gray-500 uppercase">Term</div>
-              <div className="text-lg font-bold text-gray-900">{loan.term_months} months</div>
+            <div className="text-xs text-gray-500 mt-1">
+              {loan.interest_rate}% over {loan.term_months} months
             </div>
-            <div className="bg-gray-50 p-3 rounded">
-              <div className="text-xs text-gray-500 uppercase">Status</div>
-              <div className="text-lg font-bold text-gray-900 uppercase">{status}</div>
+          </div>
+
+          <div className="bg-white rounded-2xl shadow-lg p-5 border-l-4 border-green-600">
+            <div className="text-xs text-gray-500 uppercase tracking-wide mb-1">
+              Total Paid
+            </div>
+            <div className="text-2xl font-bold text-green-700">
+              ₱{Number(loan.total_paid ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+            </div>
+            <div className="text-xs text-gray-500 mt-1">
+              {loan.progress_percent ? `${loan.progress_percent}% repaid` : ""}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl shadow-lg p-5 border-l-4 border-orange-500">
+            <div className="text-xs text-gray-500 uppercase tracking-wide mb-1">
+              Current Balance
+            </div>
+            <div className="text-2xl font-bold text-orange-600">
+              ₱{Number(loan.remaining_balance ?? loan.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+            </div>
+            <div className="text-xs text-gray-500 mt-1">
+              {loan.status === "paid" ? "Fully paid ✓" : "Outstanding"}
             </div>
           </div>
         </div>
 
-        {/* Summary stats */}
-        {schedule.length > 0 && (
-          <div className="mb-6">
-            <LoanSummaryStats schedule={schedule} loan={loan} />
-          </div>
-        )}
-
         {/* Schedule table */}
         <div className="bg-white rounded-2xl shadow-lg p-6 mb-6">
-          <h2 className="text-xl font-bold text-red-700 mb-4">Repayment Schedule</h2>
+          <div className="flex justify-between items-center mb-4">
+            <h2 className="text-xl font-bold text-red-700">Repayment Schedule</h2>
+            <span className="text-xs text-gray-500 italic">
+              Original projection — payments are not recalculated here
+            </span>
+          </div>
           <RepaymentScheduleTable schedule={schedule} loading={loadingSchedule} />
         </div>
 

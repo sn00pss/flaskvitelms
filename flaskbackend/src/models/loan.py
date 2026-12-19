@@ -1,3 +1,4 @@
+# C:\Users\frban\Documents\SIX3ZERO-LMS\flaskbackend\src\models\loan.py
 from src.models.base import BaseModel
 from src.extensions import db
 from src.enums import LoanStatus, PaymentStatus
@@ -6,7 +7,6 @@ from datetime import datetime
 
 
 # Only APPROVED and ACTIVE loans can accept payments.
-# (LoanStatus.DISBURSED does not exist in enums.py — this was the crash.)
 PAYABLE_STATES = {LoanStatus.APPROVED, LoanStatus.ACTIVE}
 
 
@@ -20,9 +20,8 @@ class Loan(BaseModel):
     status = db.Column(
         Enum(LoanStatus, values_callable=lambda x: [e.value for e in x]),
         default=LoanStatus.PENDING,
-        nullable=False,    
+        nullable=False,
     )
-        
     purpose = db.Column(db.String(255), nullable=True)
 
     borrower = db.relationship('User', back_populates='loans')
@@ -39,7 +38,33 @@ class Loan(BaseModel):
         if self.purpose and len(self.purpose) > 255:
             raise ValueError("Purpose cannot exceed 255 characters")
 
+    # ---------- Computed helpers ----------
+
+    def get_total_paid(self):
+        payments = self.payments.all()
+        return sum(
+            float(p.amount) for p in payments
+            if p.status == PaymentStatus.COMPLETED
+        )
+
+    def get_remaining_balance(self):
+        return max(float(self.amount) - self.get_total_paid(), 0.0)
+
+    def get_total_interest(self):
+        # Simple-interest approximation matching most LMS: interest = amount * rate% * term/12
+        # If your business uses amortization formula, compute the sum of scheduled interest instead
+        # (optional — leave 0 if not needed)
+        return float(self.amount) * (float(self.interest_rate) / 100.0) * (self.term_months / 12.0)
+
     def to_dict(self, include_payments=False):
+        total_paid = self.get_total_paid()
+        remaining = max(float(self.amount) - total_paid, 0.0)
+        total_interest = self.get_total_interest()
+        progress_percent = (
+            100.0 * total_paid / float(self.amount)
+            if float(self.amount) > 0 else 0.0
+        )
+
         data = super().to_dict()
         data.update({
             "borrower_id": self.borrower_id,
@@ -48,6 +73,11 @@ class Loan(BaseModel):
             "term_months": self.term_months,
             "purpose": self.purpose,
             "status": self.status.value if self.status else None,
+            # ⬇️ NEW: real-time figures derived from payments
+            "total_paid": round(total_paid, 2),
+            "remaining_balance": round(remaining, 2),
+            "total_interest": round(total_interest, 2),
+            "progress_percent": round(progress_percent, 2),
         })
 
         if include_payments:
