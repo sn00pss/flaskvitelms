@@ -1,75 +1,58 @@
+// C:\Users\frban\Documents\SIX3ZERO-LMS\vitefrontend\src\components\LoanSummaryStats.jsx
 import React from "react";
 
-/**
- * Summary stats derived from the amortization schedule.
- * Usage: <LoanSummaryStats schedule={schedule} loan={loan} />
- */
 function LoanSummaryStats({ schedule = [], loan = null }) {
-  if (!schedule || schedule.length === 0) {
-    return null;
-  }
+  if (!loan) return null;
 
-  const totals = schedule.reduce(
-    (acc, row) => ({
-      payment: acc.payment + row.payment,
-      principal: acc.principal + row.principal,
-      interest: acc.interest + row.interest,
-    }),
-    { payment: 0, principal: 0, interest: 0 }
-  );
+  // Prefer real-time backend-computed values if available
+  const principal = Number(loan.amount ?? 0);
+  const totalInterest = Number(loan.total_interest ?? 0);
+  const totalOwed = Number(loan.total_owed ?? principal + totalInterest);
+  const totalPaid = Number(loan.total_paid ?? 0);
+  const remaining = Number(loan.remaining_balance ?? Math.max(totalOwed - totalPaid, 0));
+  const progress = Number(loan.progress_percent ?? (totalOwed > 0 ? (totalPaid / totalOwed) * 100 : 0));
 
-  const monthlyPayment = schedule[0].payment;
-  const termMonths = schedule.length;
-  const lastBalance = schedule[schedule.length - 1].balance;
-
-  const stats = [
-    {
-      label: "Monthly Payment",
-      value: `₱${monthlyPayment.toFixed(2)}`,
-      color: "text-red-600",
-      subtext: `${termMonths} months`,
-    },
-    {
-      label: "Total Payment",
-      value: `₱${totals.payment.toFixed(2)}`,
-      color: "text-gray-900",
-      subtext: "Principal + interest",
-    },
-    {
-      label: "Total Interest",
-      value: `₱${totals.interest.toFixed(2)}`,
-      color: "text-orange-600",
-      subtext: "Cost of borrowing",
-    },
-    {
-      label: "Principal",
-      value: `₱${totals.principal.toFixed(2)}`,
-      color: "text-green-700",
-      subtext: loan?.purpose ? `For: ${loan.purpose}` : "Amount borrowed",
-    },
-  ];
+  // Monthly payment from schedule (first row) or simple fallback
+  const monthlyPayment =
+    schedule.length > 0 ? Number(schedule[0].payment ?? 0) : 0;
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-      {stats.map((s) => (
-        <div
-          key={s.label}
-          className="bg-white p-3 rounded-lg shadow-sm border border-red-100"
-        >
-          <div className="text-xs text-gray-500 uppercase tracking-wide">
-            {s.label}
-          </div>
-          <div className={`text-lg font-bold font-mono ${s.color}`}>
-            {s.value}
-          </div>
-          <div className="text-xs text-gray-400">{s.subtext}</div>
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <div className="bg-white rounded-xl shadow p-4">
+        <div className="text-xs text-gray-500 uppercase mb-1">Monthly Payment</div>
+        <div className="text-xl font-bold text-red-600">
+          ₱{monthlyPayment.toLocaleString(undefined, { minimumFractionDigits: 2 })}
         </div>
-      ))}
-      {lastBalance > 0.01 && (
-        <div className="col-span-2 md:col-span-4 bg-yellow-50 p-2 rounded text-yellow-800 text-sm">
-          ⚠️ Warning: schedule ends with balance ₱{lastBalance.toFixed(2)} — should be ₱0.00.
+        <div className="text-xs text-gray-500">{loan.term_months} months</div>
+      </div>
+
+      <div className="bg-white rounded-xl shadow p-4">
+        <div className="text-xs text-gray-500 uppercase mb-1">Total Paid</div>
+        <div className="text-xl font-bold text-green-700">
+          ₱{totalPaid.toLocaleString(undefined, { minimumFractionDigits: 2 })}
         </div>
-      )}
+        <div className="text-xs text-gray-500">
+          {progress.toFixed(2)}% repaid
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl shadow p-4">
+        <div className="text-xs text-gray-500 uppercase mb-1">Total Interest</div>
+        <div className="text-xl font-bold text-purple-700">
+          ₱{totalInterest.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+        </div>
+        <div className="text-xs text-gray-500">Amortized</div>
+      </div>
+
+      <div className="bg-white rounded-xl shadow p-4">
+        <div className="text-xs text-gray-500 uppercase mb-1">Remaining Balance</div>
+        <div className="text-xl font-bold text-orange-600">
+          ₱{remaining.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+        </div>
+        <div className="text-xs text-gray-500">
+          of ₱{totalOwed.toLocaleString(undefined, { minimumFractionDigits: 2 })} owed
+        </div>
+      </div>
     </div>
   );
 }

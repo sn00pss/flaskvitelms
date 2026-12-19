@@ -123,6 +123,11 @@ function UserDashboard() {
   }, [loanId]);
 
   const fetchRepaymentHistory = async (loanId, startDate, endDate) => {
+    if (startDate && endDate && new Date(startDate) > new Date(endDate)) {
+      setError("Start date must be before end date");
+      return { chartData: { labels: [], datasets: [] }, rows: [] };
+    }
+
     try {
       const transactions = await transactionService.getLoanTransactions(loanId);
       const filtered = transactions.filter((t) => {
@@ -209,9 +214,11 @@ function UserDashboard() {
     try {
       const updated = await loanService.getMyLoans();
       setLoans(updated);
-      if (updated.length > 0 && !loanId) {
-        setLoanId(updated[0].id);
-        setSelectedLoan(updated[0]);
+      if (updated.length > 0) {
+        // Prefer the newest loan (highest id)
+        const newest = updated.reduce((a, b) => (b.id > a.id ? b : a));
+        setLoanId(newest.id);
+        setSelectedLoan(newest);
       }
     } catch (err) {
       console.error("Failed to refresh loans after apply:", err);
@@ -222,10 +229,21 @@ function UserDashboard() {
     setShowPaymentForm(false);
     if (loanId) {
       try {
+        // Refresh repayment history
         const res = await fetchRepaymentHistory(loanId, startDate, endDate);
         setData(res);
+
+        // ✅ Refresh the loans list + selectedLoan so balance/status update in real-time
+        const updatedLoans = await loanService.getMyLoans();
+        setLoans(updatedLoans);
+        const updatedSelected = updatedLoans.find((l) => l.id === loanId) || null;
+        setSelectedLoan(updatedSelected);
+
+        // Refresh schedule too (in case status flipped to paid)
+        const sched = await loanService.getRepaymentSchedule(loanId);
+        setSchedule(sched);
       } catch (err) {
-        console.error("Failed to refresh history after payment:", err);
+        console.error("Failed to refresh after payment:", err);
       }
     }
   };
