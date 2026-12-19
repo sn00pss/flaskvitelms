@@ -1,14 +1,13 @@
 import os
 import warnings
 from pathlib import Path
+from datetime import timedelta, datetime
 from dotenv import load_dotenv
-from datetime import timedelta
 
 # ============================
 # PATH & ENVIRONMENT SETUP
 # ============================
 
-# flaskbackend/src/config/__init__.py → go up to flaskbackend/
 basedir = Path(__file__).resolve().parent.parent.parent
 load_dotenv(basedir / ".env")
 
@@ -27,13 +26,9 @@ class Config:
     # --------------------------------------------------
     # Database
     # --------------------------------------------------
-    # Prefer DATABASE_URL (Postgres on Render/Heroku)
-    # Fallback to SQLite only for local development
     _db_url = os.getenv("DATABASE_URL")
 
     if _db_url:
-        # Older Render/Heroku URLs use postgres://. SQLAlchemy accepts the
-        # postgresql:// form and the project includes PostgreSQL drivers.
         if _db_url.startswith("postgres://"):
             _db_url = "postgresql://" + _db_url[len("postgres://"):]
         if ENVIRONMENT == "production" and _db_url.startswith("sqlite:"):
@@ -43,7 +38,6 @@ class Config:
             )
         SQLALCHEMY_DATABASE_URI = _db_url
     else:
-        # Local development only
         instance_dir.mkdir(parents=True, exist_ok=True)
         database_path = instance_dir / "lms.db"
         SQLALCHEMY_DATABASE_URI = f"sqlite:///{database_path.as_posix()}"
@@ -57,7 +51,7 @@ class Config:
 
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SQLALCHEMY_ENGINE_OPTIONS = {
-        "pool_pre_ping": True,          # good for Postgres
+        "pool_pre_ping": True,
         "pool_recycle": 300,
     }
 
@@ -76,8 +70,12 @@ class Config:
         warnings.warn("⚠️  Using temporary SECRET_KEY — sessions will reset on restart")
         SECRET_KEY = os.urandom(32).hex()
         JWT_SECRET_KEY = SECRET_KEY
+    elif ENVIRONMENT == "production" and not os.getenv("JWT_SECRET_KEY"):
+        warnings.warn(
+            "⚠️  JWT_SECRET_KEY not set — falling back to SECRET_KEY. "
+            "Set a separate JWT_SECRET_KEY for safer rotation."
+        )
 
-    # JWT expiry (defaults: 1 day access / 30 days refresh)
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(
         seconds=int(os.getenv("JWT_ACCESS_TOKEN_EXPIRES", 86400))
     )
@@ -96,13 +94,24 @@ class Config:
     MAIL_DEFAULT_SENDER = os.getenv("MAIL_DEFAULT_SENDER", "no-reply@six3zero.com")
 
     # --------------------------------------------------
+    # Frontend & links (used by email templates)
+    # --------------------------------------------------
+    FRONTEND_URL = os.getenv(
+        "FRONTEND_URL", "http://localhost:5173"
+    ).rstrip("/")
+
+    LOGO_URL = os.getenv("LOGO_URL", "")
+
+    CURRENT_YEAR = os.getenv("CURRENT_YEAR", str(datetime.now().year))
+
+    # --------------------------------------------------
     # CORS
     # --------------------------------------------------
     CORS_ORIGINS = [
         origin.strip()
         for origin in os.getenv(
             "CORS_ORIGINS",
-            "http://localhost:3000,http://127.0.0.1:3000",
+            "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173",
         ).split(",")
         if origin.strip()
     ]
@@ -112,7 +121,6 @@ class Config:
     # --------------------------------------------------
     @staticmethod
     def init_app(app):
-        # Create instance + logs folders only when needed (and only if writable)
         try:
             instance_dir.mkdir(parents=True, exist_ok=True)
             (instance_dir / "logs").mkdir(parents=True, exist_ok=True)
