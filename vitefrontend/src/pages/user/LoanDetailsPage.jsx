@@ -243,41 +243,43 @@ function LoanDetailsPage() {
 
         </div>
 
-        {/* ==== Current balance / payments summary ==== */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-          <div className="bg-white rounded-2xl shadow-lg p-5 border-l-4 border-red-600">
-            <div className="text-xs text-gray-500 uppercase tracking-wide mb-1">
-              Original Amount
-            </div>
+        {/* ==== Loan summary: Principal → Owed → Paid → Remaining ==== */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+          <div className="bg-white rounded-2xl shadow-lg p-5 border-l-4 border-gray-500">
+            <div className="text-xs text-gray-500 uppercase tracking-wide mb-1">Principal</div>
             <div className="text-2xl font-bold text-gray-900">
               ₱{Number(loan.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
             </div>
             <div className="text-xs text-gray-500 mt-1">
-              {loan.interest_rate}% over {loan.term_months} months
+              {loan.interest_rate}% × {loan.term_months} months
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl shadow-lg p-5 border-l-4 border-green-600">
-            <div className="text-xs text-gray-500 uppercase tracking-wide mb-1">
-              Total Paid
+          <div className="bg-white rounded-2xl shadow-lg p-5 border-l-4 border-purple-600">
+            <div className="text-xs text-gray-500 uppercase tracking-wide mb-1">Total Interest</div>
+            <div className="text-2xl font-bold text-purple-700">
+              ₱{Number(loan.total_interest ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
             </div>
+            <div className="text-xs text-gray-500 mt-1">Amortized over term</div>
+          </div>
+
+          <div className="bg-white rounded-2xl shadow-lg p-5 border-l-4 border-green-600">
+            <div className="text-xs text-gray-500 uppercase tracking-wide mb-1">Total Paid</div>
             <div className="text-2xl font-bold text-green-700">
               ₱{Number(loan.total_paid ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
             </div>
             <div className="text-xs text-gray-500 mt-1">
-              {loan.progress_percent ? `${loan.progress_percent}% repaid` : ""}
+              of ₱{Number(loan.total_owed ?? loan.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })} owed
             </div>
           </div>
 
           <div className="bg-white rounded-2xl shadow-lg p-5 border-l-4 border-orange-500">
-            <div className="text-xs text-gray-500 uppercase tracking-wide mb-1">
-              Current Balance
-            </div>
+            <div className="text-xs text-gray-500 uppercase tracking-wide mb-1">Remaining Balance</div>
             <div className="text-2xl font-bold text-orange-600">
               ₱{Number(loan.remaining_balance ?? loan.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
             </div>
             <div className="text-xs text-gray-500 mt-1">
-              {loan.status === "paid" ? "Fully paid ✓" : "Outstanding"}
+              {loan.status === "paid" ? "Fully paid ✓" : `${loan.progress_percent ?? 0}% repaid`}
             </div>
           </div>
         </div>

@@ -5,7 +5,6 @@ from src.enums import LoanStatus, PaymentStatus
 from sqlalchemy import Enum
 from datetime import datetime
 
-
 # Only APPROVED and ACTIVE loans can accept payments.
 PAYABLE_STATES = {LoanStatus.APPROVED, LoanStatus.ACTIVE}
 
@@ -47,22 +46,65 @@ class Loan(BaseModel):
             if p.status == PaymentStatus.COMPLETED
         )
 
-    def get_remaining_balance(self):
-        return max(float(self.amount) - self.get_total_paid(), 0.0)
-
     def get_total_interest(self):
-        # Simple-interest approximation matching most LMS: interest = amount * rate% * term/12
-        # If your business uses amortization formula, compute the sum of scheduled interest instead
-        # (optional — leave 0 if not needed)
-        return float(self.amount) * (float(self.interest_rate) / 100.0) * (self.term_months / 12.0)
+        """
+        Amortized total interest, using the same annuity formula as
+        loan_service.generate_amortization_schedule so figures reconcile
+        to the centavo.
+        """
+        if not self.amount or not self.term_months:
+            return 0.0
+        if not self.interest_rate:
+            return 0.0
+
+        principal = float(self.amount)
+        monthly_rate = float(self.interest_rate) / 100.0 / 12.0
+        months = int(self.term_months)
+
+        if monthly_rate > 0:
+            factor = (1 + monthly_rate) ** months
+            monthly_payment = (
+                principal / months
+                if factor == 1.0
+                else principal * (monthly_rate * factor) / (factor - 1)
+            )
+        else:
+            monthly_payment = principal / months
+
+        # Match schedule precision: sum per-month interest from the
+        # same logic the schedule uses (avoids rounding drift).
+        remaining_balance = principal
+        total_interest = 0.0
+        for i in range(1, months + 1):
+            interest_portion = round(remaining_balance * monthly_rate, 2)
+            total_interest += interest_portion
+
+            if i == months:
+                principal_portion = round(remaining_balance, 2)
+            else:
+                principal_portion = round(monthly_payment - interest_portion, 2)
+
+            remaining_balance = round(remaining_balance - principal_portion, 2)
+            if abs(remaining_balance) < 0.01:
+                remaining_balance = 0.0
+
+        return round(total_interest, 2)
+
+    def get_total_owed(self):
+        """Total amount the borrower must pay = principal + total interest."""
+        return float(self.amount) + self.get_total_interest()
+
+    def get_remaining_balance(self):
+        """Remaining balance = total owed − total paid (principal + interest model)."""
+        return max(self.get_total_owed() - self.get_total_paid(), 0.0)
 
     def to_dict(self, include_payments=False):
         total_paid = self.get_total_paid()
-        remaining = max(float(self.amount) - total_paid, 0.0)
         total_interest = self.get_total_interest()
+        total_owed = float(self.amount) + total_interest
+        remaining = max(total_owed - total_paid, 0.0)
         progress_percent = (
-            100.0 * total_paid / float(self.amount)
-            if float(self.amount) > 0 else 0.0
+            100.0 * total_paid / total_owed if total_owed > 0 else 0.0
         )
 
         data = super().to_dict()
@@ -73,10 +115,11 @@ class Loan(BaseModel):
             "term_months": self.term_months,
             "purpose": self.purpose,
             "status": self.status.value if self.status else None,
-            # ⬇️ NEW: real-time figures derived from payments
+            # Real-time figures derived from payments
+            "total_interest": round(total_interest, 2),
+            "total_owed": round(total_owed, 2),
             "total_paid": round(total_paid, 2),
             "remaining_balance": round(remaining, 2),
-            "total_interest": round(total_interest, 2),
             "progress_percent": round(progress_percent, 2),
         })
 
@@ -87,18 +130,17 @@ class Loan(BaseModel):
         return data
 
     def update_balance(self):
-        payments = self.payments.all()
-        total_paid = sum(
-            float(p.amount) for p in payments
-            if p.status == PaymentStatus.COMPLETED
-        )
-        remaining = float(self.amount) - total_paid
+        """
+        Recompute remaining balance and flip loan to PAID when fully repaid.
+        Uses total_owed (principal + interest).
+        """
+        remaining = self.get_remaining_balance()
 
         if remaining <= 0 and self.status in PAYABLE_STATES:
             self.status = LoanStatus.PAID
             self.save()
 
-        return max(remaining, 0.0)
+        return remaining
 
     def __repr__(self):
         return f"<Loan {self.id} | {self.status.value if self.status else 'Unknown'}>"
