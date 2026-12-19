@@ -59,7 +59,6 @@ const authService = {
   },
 
   logout: async () => {
-    // Best-effort server-side blacklist (ignore failure)
     try {
       if (authService.getToken()) {
         await api.post("/auth/logout");
@@ -104,6 +103,45 @@ const authService = {
     }
   },
 
+  resendVerification: async (email) => {
+    try {
+      const res = await api.post("/auth/resend-verification", { email });
+      return res?.data ?? res;
+    } catch (error) {
+      const msg =
+        error.response?.data?.message ||
+        error.message ||
+        "Failed to resend verification email.";
+      throw new Error(msg);
+    }
+  },
+
+  requestPasswordReset: async (email) => {
+    try {
+      const res = await api.post("/auth/request-password-reset", { email });
+      return res?.data ?? res;
+    } catch (error) {
+      const msg =
+        error.response?.data?.message ||
+        error.message ||
+        "Failed to request password reset.";
+      throw new Error(msg);
+    }
+  },
+
+  resetPassword: async (token, password) => {
+    try {
+      const res = await api.post("/auth/reset-password", { token, password });
+      return res?.data ?? res;
+    } catch (error) {
+      const msg =
+        error.response?.data?.message ||
+        error.message ||
+        "Failed to reset password.";
+      throw new Error(msg);
+    }
+  },
+
   refreshToken: async () => {
     const refresh = authService.getRefreshToken();
     if (!refresh) {
@@ -112,7 +150,6 @@ const authService = {
     }
 
     try {
-      // Backend accepts refresh_token in JSON body (and rotates both tokens)
       const res = await api.post("/auth/refresh", { refresh_token: refresh });
       const payload = res?.data ?? res;
       const access_token = payload?.access_token;

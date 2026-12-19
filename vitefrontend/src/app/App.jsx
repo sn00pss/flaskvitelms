@@ -11,7 +11,7 @@ import { AuthProvider } from "../context/AuthContext";
 import { LoanProvider } from "../context/LoanContext";
 import { NotificationProvider } from "../context/NotificationContext";
 import ProtectedRoute from "../components/ProtectedRoute";
-import GuestRoute from "../components/GuestRoute"; // ✅ NEW
+import GuestRoute from "../components/GuestRoute";
 import LoadingSpinner from "../components/LoadingSpinner";
 import ErrorBoundary from "./ErrorBoundary";
 import LogoutListener from "../components/LogoutListener";
@@ -26,7 +26,9 @@ const UnauthorizedPage = lazy(() => import("../pages/auth/UnauthorizedPage"));
 const NotFoundPage = lazy(() => import("../pages/NotFoundPage"));
 const SignupPage = lazy(() => import("../pages/auth/SignupPage"));
 const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
-const VerifyEmailPage = lazy(() => import("../pages/auth/VerifyEmailPage")); // ✅ NEW
+const VerifyEmailPage = lazy(() => import("../pages/auth/VerifyEmailPage"));
+const ForgotPasswordPage = lazy(() => import("../pages/auth/ForgotPasswordPage")); // ✅ NEW
+const ResetPasswordPage = lazy(() => import("../pages/auth/ResetPasswordPage"));   // ✅ NEW
 
 const ReactQueryDevtools = import.meta.env.DEV
   ? lazy(() =>
@@ -84,7 +86,7 @@ function App() {
                 <div className="app-container">
                   <Suspense fallback={<LoadingSpinner fullPage />}>
                     <Routes>
-                      {/* Public routes (redirect to dashboard if logged in) */}
+                      {/* Public routes (GuestRoute redirects if logged in) */}
                       <Route
                         path="/login"
                         element={
@@ -101,7 +103,23 @@ function App() {
                           </GuestRoute>
                         }
                       />
+                      <Route
+                        path="/forgot-password"
+                        element={
+                          <GuestRoute>
+                            <ForgotPasswordPage />
+                          </GuestRoute>
+                        }
+                      />
+                      <Route
+                        path="/reset-password/:token"
+                        element={<ResetPasswordPage />}
+                      />
                       <Route path="/unauthorized" element={<UnauthorizedPage />} />
+
+                      {/* Verify route matches email_service.py: /verify-email/<token> */}
+                      <Route path="/verify-email/:token" element={<VerifyEmailPage />} />
+                      {/* Also keep /verify/:token as legacy alias */}
                       <Route path="/verify/:token" element={<VerifyEmailPage />} />
 
                       {/* Protected routes */}

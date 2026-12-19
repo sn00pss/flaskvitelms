@@ -9,9 +9,18 @@ function SignupPage() {
   const navigate = useNavigate();
 
   const SignupSchema = Yup.object().shape({
-    email: Yup.string().email("Invalid email").required("Required"),
-    name: Yup.string().min(3, "Too short").required("Required"),
-    password: Yup.string().min(6, "Min 6 chars").required("Required"),
+    name: Yup.string().min(3, "Name is too short").required("Name is required"),
+    email: Yup.string().email("Invalid email").required("Email is required"),
+    password: Yup.string()
+      .min(8, "At least 8 characters")
+      .matches(/[A-Z]/, "Must include an uppercase letter")
+      .matches(/[a-z]/, "Must include a lowercase letter")
+      .matches(/[0-9]/, "Must include a number")
+      .matches(/[!@#$%^&*(),.?":{}|<>]/, "Must include a special character")
+      .required("Password is required"),
+    confirmPassword: Yup.string()
+      .oneOf([Yup.ref("password"), null], "Passwords must match")
+      .required("Please confirm your password"),
   });
 
   return (
@@ -26,15 +35,19 @@ function SignupPage() {
         </div>
 
         <Formik
-          initialValues={{ email: "", name: "", password: "" }}
+          initialValues={{ email: "", name: "", password: "", confirmPassword: "" }}
           validationSchema={SignupSchema}
           onSubmit={async (values, { setSubmitting, setStatus }) => {
             setStatus("");
             setSubmitting(true);
             try {
-              await authService.register(values);
+              await authService.register({
+                email: values.email,
+                name: values.name,
+                password: values.password,
+              });
               navigate("/login", {
-                state: { message: "Registration successful!" },
+                state: { message: "Registration successful! Please check your email to verify your account." },
               });
             } catch (err) {
               const msg =
@@ -56,15 +69,15 @@ function SignupPage() {
               )}
 
               <div className="input-group">
-                <label htmlFor="email">Email</label>
-                <Field type="email" id="email" name="email" autoComplete="email" />
-                <ErrorMessage name="email" className="error" component="div" />
-              </div>
-
-              <div className="input-group">
                 <label htmlFor="name">Name</label>
                 <Field type="text" id="name" name="name" autoComplete="name" />
                 <ErrorMessage name="name" className="error" component="div" />
+              </div>
+
+              <div className="input-group">
+                <label htmlFor="email">Email</label>
+                <Field type="email" id="email" name="email" autoComplete="email" />
+                <ErrorMessage name="email" className="error" component="div" />
               </div>
 
               <div className="input-group">
@@ -76,6 +89,21 @@ function SignupPage() {
                   autoComplete="new-password"
                 />
                 <ErrorMessage name="password" className="error" component="div" />
+              </div>
+
+              <div className="input-group">
+                <label htmlFor="confirmPassword">Confirm Password</label>
+                <Field
+                  type="password"
+                  id="confirmPassword"
+                  name="confirmPassword"
+                  autoComplete="new-password"
+                />
+                <ErrorMessage
+                  name="confirmPassword"
+                  className="error"
+                  component="div"
+                />
               </div>
 
               <button type="submit" className="button" disabled={isSubmitting}>

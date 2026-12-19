@@ -111,10 +111,9 @@ export default function LoginPage() {
                 Don&apos;t have an account? <Link to="/signup">Sign up</Link>
               </div>
 
-              {/* Uncomment once /forgot-password page exists */}
-              {/* <div className="auth-link mt-2 text-sm">
+              <div className="auth-link mt-2 text-sm">
                 <Link to="/forgot-password">Forgot password?</Link>
-              </div> */}
+              </div>
             </Form>
           )}
         </Formik>
