@@ -1,5 +1,7 @@
+// C:\Users\frban\Documents\SIX3ZERO-LMS\vitefrontend\src\components\admin\AdminAuditLog.jsx
 import React, { useState, useEffect, useCallback } from "react";
 import adminService from "../../services/adminService";
+import api from "../../services/api";
 
 const ACTION_COLORS = {
   user_registered: "bg-blue-100 text-blue-800",
@@ -23,7 +25,7 @@ const ACTION_LABELS = {
   loan_created: "Loan Created",
   loan_approved: "Loan Approved",
   loan_rejected: "Loan Rejected",
-  loan_disbursed: "Loan Disbursed",           // ← ADD
+  loan_disbursed: "Loan Disbursed",
   loan_status_changed: "Loan Status Changed",
   payment_created: "Payment Created",
   webhook_processed: "Webhook Processed",
@@ -37,6 +39,51 @@ function AdminAuditLog({ refreshKey = 0 }) {
   const [page, setPage] = useState(1);
   const [actionFilter, setActionFilter] = useState("");
   const [userFilter, setUserFilter] = useState("");
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+
+  const handleDownloadCsv = async () => {
+    setDownloadError("");
+    setDownloading(true);
+    try {
+      const params = new URLSearchParams();
+      if (startDate) params.append("start_date", startDate);
+      if (endDate) params.append("end_date", endDate);
+      if (actionFilter) params.append("action", actionFilter);
+      if (userFilter) params.append("user_id", userFilter);
+      const qs = params.toString();
+      const url = `/reports/audit-log.csv${qs ? `?${qs}` : ""}`;
+      const res = await api.get(url, {
+        responseType: "blob",
+      });
+
+      if (res?.type?.includes("application/json")) {
+        const text = await res.text();
+        let msg = "Failed to download audit log.";
+        try {
+          const parsed = JSON.parse(text);
+          msg = parsed.message || parsed.error || msg;
+        } catch (_) { /* ignore */ }
+        throw new Error(msg);
+      }
+
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(res);
+      const now = new Date().toISOString().replace(/[:.]/g, "-");
+      link.download = `audit_log_report_${now}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(link.href);
+    } catch (err) {
+      console.error("Audit CSV download error:", err);
+      setDownloadError(err?.message || "Failed to download audit log.");
+    } finally {
+      setDownloading(false);
+    }
+  };
 
   const fetchLogs = useCallback(async () => {
     setLoading(true);
@@ -92,6 +139,51 @@ function AdminAuditLog({ refreshKey = 0 }) {
 
   return (
     <div>
+      {/* CSV export row */}
+      <div className="flex justify-end items-center flex-wrap gap-2 mb-3">
+        <label className="text-sm mr-2">
+          From:
+          <input
+            type="date"
+            value={startDate}
+            onChange={(e) => {
+              setStartDate(e.target.value);
+              if (downloadError) setDownloadError("");
+            }}
+            className="ml-1 border rounded px-2 py-1"
+          />
+        </label>
+        <label className="text-sm mr-2">
+          To:
+          <input
+            type="date"
+            value={endDate}
+            onChange={(e) => {
+              setEndDate(e.target.value);
+              if (downloadError) setDownloadError("");
+            }}
+            className="ml-1 border rounded px-2 py-1"
+          />
+        </label>
+        <button
+          onClick={handleDownloadCsv}
+          disabled={downloading}
+          className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-4 py-2 rounded text-sm font-medium"
+        >
+          {downloading ? "Generating CSV..." : "Download Audit CSV"}
+        </button>
+      </div>
+
+      <div className="text-xs text-gray-500 mb-3">
+        Export honours the date range and the action/user filters below.
+      </div>
+
+      {downloadError && (
+        <div className="bg-red-50 border border-red-300 text-red-700 px-3 py-2 rounded mb-3 text-sm">
+          {downloadError}
+        </div>
+      )}
+
       {/* Filters */}
       <div className="flex flex-wrap gap-3 mb-4 items-center">
         <select

@@ -10,6 +10,7 @@ from src.controllers.report_controller import (
     export_payments_pdf,
     export_loans_xlsx,
     export_payments_xlsx,
+    export_audit_log_csv,
     export_loan_detail_pdf,
 )
 
@@ -34,6 +35,12 @@ def loans_pdf_route():
     return export_loans_pdf()
 
 
+@report_bp.route("/loans.xlsx", methods=["GET"], strict_slashes=False)
+@jwt_required()
+def loans_xlsx_route():
+    return export_loans_xlsx()
+
+
 @report_bp.route("/payments.csv", methods=["GET"], strict_slashes=False)
 @jwt_required()
 def payments_csv_route():
@@ -46,16 +53,16 @@ def payments_pdf_route():
     return export_payments_pdf()
 
 
-@report_bp.route("/loans.xlsx", methods=["GET"], strict_slashes=False)
-@jwt_required()
-def loans_xlsx_route():
-    return export_loans_xlsx()
-
-
 @report_bp.route("/payments.xlsx", methods=["GET"], strict_slashes=False)
 @jwt_required()
 def payments_xlsx_route():
     return export_payments_xlsx()
+
+
+@report_bp.route("/audit-log.csv", methods=["GET"], strict_slashes=False)
+@jwt_required()
+def audit_log_csv_route():
+    return export_audit_log_csv()
 
 
 @report_bp.route("/loan/<int:loan_id>.pdf", methods=["GET"], strict_slashes=False)

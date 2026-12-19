@@ -67,6 +67,8 @@ def _parse_filters():
         "start_date": q.get("start_date"),
         "end_date": q.get("end_date"),
         "status": q.get("status"),
+        "action": q.get("action"),
+        "user_id": q.get("user_id"),
     }
 
 
@@ -103,6 +105,29 @@ def _require_reportlab():
             "PDF export requires reportlab. Add `reportlab` to requirements.txt.",
             500,
         )
+
+
+def _require_openpyxl():
+    try:
+        import openpyxl  # noqa: F401
+        from openpyxl.styles import Font, PatternFill, Alignment
+        from openpyxl.utils import get_column_letter
+        return True, None
+    except ImportError:
+        return False, error_response(
+            "server_error",
+            "XLSX export requires openpyxl. Add `openpyxl` to requirements.txt.",
+            500,
+        )
+
+
+def _autosize_columns(ws, min_width=8, max_width=40):
+    """Best-effort column width from longest cell value."""
+    from openpyxl.utils import get_column_letter
+    for col in ws.columns:
+        letter = get_column_letter(col[0].column)
+        longest = max((len(str(c.value or "")) for c in col), default=0)
+        ws.column_dimensions[letter].width = min(max(longest + 2, min_width), max_width)
 
 
 # ============================================================
@@ -369,29 +394,6 @@ def export_payments_pdf():
     )
 
 
-def _require_openpyxl():
-    try:
-        import openpyxl  # noqa: F401
-        from openpyxl.styles import Font, PatternFill, Alignment
-        from openpyxl.utils import get_column_letter
-        return True, None
-    except ImportError:
-        return False, error_response(
-            "server_error",
-            "XLSX export requires openpyxl. Add `openpyxl` to requirements.txt.",
-            500,
-        )
-
-
-def _autosize_columns(ws, min_width=8, max_width=40):
-    """Best-effort column width from longest cell value."""
-    from openpyxl.utils import get_column_letter
-    for col in ws.columns:
-        letter = get_column_letter(col[0].column)
-        longest = max((len(str(c.value or "")) for c in col), default=0)
-        ws.column_dimensions[letter].width = min(max(longest + 2, min_width), max_width)
-
-
 # ============================================================
 # LOANS XLSX
 # ============================================================
@@ -454,7 +456,6 @@ def export_loans_xlsx():
             loan.created_at.strftime("%Y-%m-%d %H:%M") if loan.created_at else "",
         ])
 
-    # Number format for currency columns
     for row in ws.iter_rows(min_row=2, max_row=ws.max_row):
         row[4].number_format = '#,##0.00'   # Amount
         row[5].number_format = '0.00'       # Interest Rate (%)
@@ -475,20 +476,16 @@ def export_loans_xlsx():
     ws_sum.append(["Total Paid", sum(l.get_total_paid() for l in loans)])
     ws_sum.append(["Total Outstanding", sum(l.get_remaining_balance() for l in loans)])
 
-    # Style the summary header
     for cell in ws_sum[1]:
         cell.fill = header_fill
         cell.font = header_font
         cell.alignment = Alignment(horizontal="center")
 
-    # Format number cells in the summary
     for row in ws_sum.iter_rows(min_row=2, max_row=ws_sum.max_row):
         if row[0].value not in ("Total Loans",):
             row[1].number_format = '#,##0.00'
 
     _autosize_columns(ws_sum)
-
-    # Make Loans tab the active one
     wb.active = 0
 
     buffer = io.BytesIO()
@@ -573,11 +570,75 @@ def export_payments_xlsx():
 
 
 # ============================================================
+# AUDIT LOG CSV
+# ============================================================
+def export_audit_log_csv():
+    if not _is_admin():
+        return error_response("forbidden", "Admin access required", 403)
+
+    from src.models.audit_log import AuditLog
+    from src.models.user import User
+
+    filters = _parse_filters()
+    query = AuditLog.query
+    for clause in _date_range_clauses(AuditLog, filters["start_date"], filters["end_date"]):
+        query = query.filter(clause)
+
+    # Honour action + user_id filters so CSV matches what's visible in the table
+    if filters["action"]:
+        query = query.filter(AuditLog.action == filters["action"])
+    if filters["user_id"]:
+        try:
+            query = query.filter(AuditLog.user_id == int(filters["user_id"]))
+        except (TypeError, ValueError):
+            pass
+
+    logs = query.order_by(AuditLog.created_at.desc()).all()
+
+    # Preload users to avoid N+1 queries
+    user_ids = {log.user_id for log in logs if log.user_id}
+    users_by_id = {}
+    if user_ids:
+        users = User.query.filter(User.id.in_(list(user_ids))).all()
+        users_by_id = {u.id: u for u in users}
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow([
+        "Audit ID",
+        "User ID",
+        "User Email",
+        "User Name",
+        "Action",
+        "Details",
+        "Created At",
+    ])
+
+    for log in logs:
+        user = users_by_id.get(log.user_id) if log.user_id else None
+        writer.writerow([
+            log.id,
+            log.user_id if log.user_id else "",
+            user.email if user else "",
+            user.name if user else "",
+            log.action if log.action else "",
+            log.details if log.details else "",
+            log.created_at.isoformat() if log.created_at else "",
+        ])
+
+    filename = f"audit_log_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+# ============================================================
 # PER-LOAN FULL REPORT PDF (schedule + payments)
 # ============================================================
 def export_loan_detail_pdf(loan_id):
     """Single-loan PDF: loan header + schedule + payment history."""
-    # Access control
     current_user_id = get_jwt_identity()
     claims = get_jwt() or {}
     is_admin = claims.get("role") == "admin"
@@ -598,7 +659,6 @@ def export_loan_detail_pdf(loan_id):
     from reportlab.lib.styles import getSampleStyleSheet
     from reportlab.lib.units import inch
 
-    # Compute schedule + payments
     from src.services.loan_service import generate_amortization_schedule
     schedule = generate_amortization_schedule(loan)
     payments = loan.payments.all()
@@ -619,7 +679,6 @@ def export_loan_detail_pdf(loan_id):
         Spacer(1, 0.2 * inch),
     ]
 
-    # Header summary
     b = loan.borrower
     summary = [
         ["Borrower:", f"{b.name if b else ''} ({b.email if b else ''})"],
@@ -641,7 +700,6 @@ def export_loan_detail_pdf(loan_id):
     story.append(t)
     story.append(Spacer(1, 0.3 * inch))
 
-    # Schedule
     story.append(Paragraph("Repayment Schedule", styles["Heading2"]))
     sched_data = [["#", "Due Date", "Payment", "Principal", "Interest", "Balance"]]
     for row in schedule:
@@ -665,7 +723,6 @@ def export_loan_detail_pdf(loan_id):
     story.append(s)
     story.append(Spacer(1, 0.3 * inch))
 
-    # Payments
     story.append(Paragraph("Payment History", styles["Heading2"]))
     if not payments:
         story.append(Paragraph("No payments recorded yet.", styles["Normal"]))
