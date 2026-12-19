@@ -367,3 +367,307 @@ def export_payments_pdf():
         mimetype="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+def _require_openpyxl():
+    try:
+        import openpyxl  # noqa: F401
+        from openpyxl.styles import Font, PatternFill, Alignment
+        from openpyxl.utils import get_column_letter
+        return True, None
+    except ImportError:
+        return False, error_response(
+            "server_error",
+            "XLSX export requires openpyxl. Add `openpyxl` to requirements.txt.",
+            500,
+        )
+
+
+def _autosize_columns(ws, min_width=8, max_width=40):
+    """Best-effort column width from longest cell value."""
+    from openpyxl.utils import get_column_letter
+    for col in ws.columns:
+        letter = get_column_letter(col[0].column)
+        longest = max((len(str(c.value or "")) for c in col), default=0)
+        ws.column_dimensions[letter].width = min(max(longest + 2, min_width), max_width)
+
+
+# ============================================================
+# LOANS XLSX
+# ============================================================
+def export_loans_xlsx():
+    if not _is_admin():
+        return error_response("forbidden", "Admin access required", 403)
+
+    ok, err = _require_openpyxl()
+    if not ok:
+        return err
+
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment
+
+    filters = _parse_filters()
+    query = Loan.query
+    for clause in _date_range_clauses(Loan, filters["start_date"], filters["end_date"]):
+        query = query.filter(clause)
+    if filters["status"] and filters["status"] in {s.value for s in LoanStatus}:
+        query = query.filter(Loan.status == LoanStatus(filters["status"]))
+
+    loans = query.order_by(Loan.created_at.desc()).all()
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Loans"
+
+    headers = [
+        "Loan ID", "Borrower ID", "Borrower Name", "Borrower Email",
+        "Amount", "Interest Rate (%)", "Term (months)", "Status", "Purpose",
+        "Total Interest", "Total Owed", "Total Paid", "Remaining Balance",
+        "Created At",
+    ]
+    ws.append(headers)
+
+    header_fill = PatternFill("solid", fgColor="FEE2E2")
+    header_font = Font(bold=True, color="7F1D1D")
+    for cell in ws[1]:
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center")
+
+    for loan in loans:
+        b = loan.borrower
+        ws.append([
+            loan.id,
+            loan.borrower_id,
+            b.name if b else "",
+            b.email if b else "",
+            float(loan.amount),
+            float(loan.interest_rate),
+            loan.term_months,
+            (loan.status.value if loan.status else "").upper(),
+            loan.purpose or "",
+            float(loan.get_total_interest()),
+            float(loan.get_total_owed()),
+            float(loan.get_total_paid()),
+            float(loan.get_remaining_balance()),
+            loan.created_at.strftime("%Y-%m-%d %H:%M") if loan.created_at else "",
+        ])
+
+    # Number format for currency columns
+    for row in ws.iter_rows(min_row=2, max_row=ws.max_row):
+        row[4].number_format = '#,##0.00'   # Amount
+        row[9].number_format = '#,##0.00'   # Total Interest
+        row[10].number_format = '#,##0.00'  # Total Owed
+        row[11].number_format = '#,##0.00'  # Total Paid
+        row[12].number_format = '#,##0.00'  # Remaining
+
+    _autosize_columns(ws)
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+
+    filename = f"loans_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+    return Response(
+        buffer.getvalue(),
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+# ============================================================
+# PAYMENTS XLSX
+# ============================================================
+def export_payments_xlsx():
+    if not _is_admin():
+        return error_response("forbidden", "Admin access required", 403)
+
+    ok, err = _require_openpyxl()
+    if not ok:
+        return err
+
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment
+
+    filters = _parse_filters()
+    query = Payment.query
+    for clause in _date_range_clauses(Payment, filters["start_date"], filters["end_date"]):
+        query = query.filter(clause)
+
+    payments = query.order_by(Payment.created_at.desc()).all()
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Payments"
+
+    headers = ["Payment ID", "Loan ID", "Borrower Name", "Borrower Email",
+               "Amount", "Method", "Reference", "Status", "Created At"]
+    ws.append(headers)
+
+    header_fill = PatternFill("solid", fgColor="FEE2E2")
+    header_font = Font(bold=True, color="7F1D1D")
+    for cell in ws[1]:
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center")
+
+    for p in payments:
+        loan = p.loan
+        b = loan.borrower if loan else None
+        ws.append([
+            p.id,
+            p.loan_id,
+            b.name if b else "",
+            b.email if b else "",
+            float(p.amount),
+            p.method or "",
+            p.transaction_reference or "",
+            (p.status.value if p.status else "").upper(),
+            p.created_at.strftime("%Y-%m-%d %H:%M") if p.created_at else "",
+        ])
+
+    for row in ws.iter_rows(min_row=2, max_row=ws.max_row):
+        row[4].number_format = '#,##0.00'  # Amount
+
+    _autosize_columns(ws)
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+
+    filename = f"payments_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+    return Response(
+        buffer.getvalue(),
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+# ============================================================
+# PER-LOAN FULL REPORT PDF (schedule + payments)
+# ============================================================
+def export_loan_detail_pdf(loan_id):
+    """Single-loan PDF: loan header + schedule + payment history."""
+    # Access control
+    current_user_id = get_jwt_identity()
+    claims = get_jwt() or {}
+    is_admin = claims.get("role") == "admin"
+
+    loan = db.session.get(Loan, loan_id)
+    if not loan:
+        return error_response("not_found", "Loan not found", 404)
+    if not is_admin and loan.borrower_id != int(current_user_id):
+        return error_response("forbidden", "You do not have access to this loan", 403)
+
+    ok, err = _require_reportlab()
+    if not ok:
+        return err
+
+    from reportlab.lib.pagesizes import letter
+    from reportlab.lib import colors
+    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.lib.units import inch
+
+    # Compute schedule + payments
+    from src.services.loan_service import generate_amortization_schedule
+    schedule = generate_amortization_schedule(loan)
+    payments = loan.payments.all()
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer, pagesize=letter,
+        leftMargin=0.6 * inch, rightMargin=0.6 * inch,
+        topMargin=0.6 * inch, bottomMargin=0.6 * inch,
+    )
+    styles = getSampleStyleSheet()
+    story = [
+        Paragraph(f"SIX3ZERO LMS — Loan #{loan.id} Report", styles["Title"]),
+        Paragraph(
+            f"Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+            styles["Normal"],
+        ),
+        Spacer(1, 0.2 * inch),
+    ]
+
+    # Header summary
+    b = loan.borrower
+    summary = [
+        ["Borrower:", f"{b.name if b else ''} ({b.email if b else ''})"],
+        ["Principal:", f"PHP {float(loan.amount):,.2f}"],
+        ["Interest Rate:", f"{float(loan.interest_rate):.2f}%"],
+        ["Term:", f"{loan.term_months} months"],
+        ["Status:", (loan.status.value if loan.status else "").upper()],
+        ["Total Interest:", f"PHP {loan.get_total_interest():,.2f}"],
+        ["Total Owed:", f"PHP {loan.get_total_owed():,.2f}"],
+        ["Total Paid:", f"PHP {loan.get_total_paid():,.2f}"],
+        ["Remaining:", f"PHP {loan.get_remaining_balance():,.2f}"],
+    ]
+    t = Table(summary, colWidths=[1.6 * inch, 4 * inch])
+    t.setStyle(TableStyle([
+        ("FONTNAME", (0, 0), (0, -1), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 10),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+    ]))
+    story.append(t)
+    story.append(Spacer(1, 0.3 * inch))
+
+    # Schedule
+    story.append(Paragraph("Repayment Schedule", styles["Heading2"]))
+    sched_data = [["#", "Due Date", "Payment", "Principal", "Interest", "Balance"]]
+    for row in schedule:
+        sched_data.append([
+            row["month"], row["due_date"],
+            f"PHP {row['payment']:,.2f}",
+            f"PHP {row['principal']:,.2f}",
+            f"PHP {row['interest']:,.2f}",
+            f"PHP {row['balance']:,.2f}",
+        ])
+    s = Table(sched_data, repeatRows=1)
+    s.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#fee2e2")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.HexColor("#7f1d1d")),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+        ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#f3d1d1")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#fff7f7")]),
+        ("ALIGN", (2, 1), (-1, -1), "RIGHT"),
+    ]))
+    story.append(s)
+    story.append(Spacer(1, 0.3 * inch))
+
+    # Payments
+    story.append(Paragraph("Payment History", styles["Heading2"]))
+    if not payments:
+        story.append(Paragraph("No payments recorded yet.", styles["Normal"]))
+    else:
+        pay_data = [["ID", "Date", "Amount", "Method", "Reference", "Status"]]
+        for p in payments:
+            pay_data.append([
+                p.id,
+                p.created_at.strftime("%Y-%m-%d %H:%M") if p.created_at else "",
+                f"PHP {float(p.amount):,.2f}",
+                p.method or "",
+                p.transaction_reference or "",
+                (p.status.value if p.status else "").upper(),
+            ])
+        pt = Table(pay_data, repeatRows=1)
+        pt.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#fee2e2")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.HexColor("#7f1d1d")),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, -1), 8),
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#f3d1d1")),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#fff7f7")]),
+        ]))
+        story.append(pt)
+
+    doc.build(story)
+    buffer.seek(0)
+
+    filename = f"loan_{loan.id}_report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.pdf"
+    return Response(
+        buffer.getvalue(),
+        mimetype="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

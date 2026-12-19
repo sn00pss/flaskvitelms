@@ -26,6 +26,7 @@ export default function ReportsPage() {
   const [status, setStatus] = useState("");
   const [loadingCsv, setLoadingCsv] = useState(false);
   const [loadingPdf, setLoadingPdf] = useState(false);
+  const [loadingXlsx, setLoadingXlsx] = useState(false);
   const [error, setError] = useState("");
 
   const buildQuery = () => {
@@ -39,10 +40,11 @@ export default function ReportsPage() {
   const downloadFile = async (format) => {
     setError("");
     const isPdf = format === "pdf";
-    isPdf ? setLoadingPdf(true) : setLoadingCsv(true);
+    const isXlsx = format === "xlsx";
+    isPdf ? setLoadingPdf(true) : isXlsx ? setLoadingXlsx(true) : setLoadingCsv(true);
 
     try {
-      const ext = isPdf ? "pdf" : "csv";
+      const ext = format;
       const query = buildQuery();
       const url = `/reports/${reportType}.${ext}${query ? `?${query}` : ""}`;
 
@@ -71,7 +73,9 @@ export default function ReportsPage() {
       console.error("Report download error:", err);
       setError(err?.message || "Failed to download report.");
     } finally {
-      isPdf ? setLoadingPdf(false) : setLoadingCsv(false);
+      if (isPdf) setLoadingPdf(false);
+      else if (isXlsx) setLoadingXlsx(false);
+      else setLoadingCsv(false);
     }
   };
 
@@ -159,18 +163,25 @@ export default function ReportsPage() {
         )}
 
         {/* Action buttons */}
-        <div className="flex gap-3 mt-6">
+        <div className="flex gap-3 mt-6 flex-wrap">
           <button
             onClick={() => downloadFile("csv")}
-            disabled={loadingCsv || loadingPdf}
-            className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold py-2 px-4 rounded-lg shadow transition"
+            disabled={loadingCsv || loadingPdf || loadingXlsx}
+            className="flex-1 min-w-[120px] bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold py-2 px-4 rounded-lg shadow transition"
           >
             {loadingCsv ? "Generating CSV..." : "Download CSV"}
           </button>
           <button
+            onClick={() => downloadFile("xlsx")}
+            disabled={loadingCsv || loadingPdf || loadingXlsx}
+            className="flex-1 min-w-[120px] bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold py-2 px-4 rounded-lg shadow transition"
+          >
+            {loadingXlsx ? "Generating XLSX..." : "Download XLSX"}
+          </button>
+          <button
             onClick={() => downloadFile("pdf")}
-            disabled={loadingCsv || loadingPdf}
-            className="flex-1 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white font-semibold py-2 px-4 rounded-lg shadow transition"
+            disabled={loadingCsv || loadingPdf || loadingXlsx}
+            className="flex-1 min-w-[120px] bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white font-semibold py-2 px-4 rounded-lg shadow transition"
           >
             {loadingPdf ? "Generating PDF..." : "Download PDF"}
           </button>

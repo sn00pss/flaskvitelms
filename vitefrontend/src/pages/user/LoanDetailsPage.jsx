@@ -7,6 +7,7 @@ import BalanceChart from "../../components/BalanceChart";
 import PaymentForm from "../../components/PaymentForm";
 import LoadingSpinner from "../../components/LoadingSpinner";
 import { useAuth } from "../../context/AuthContext";
+import api from "../../services/api";
 
 const STATUS_COLORS = {
   pending: "bg-yellow-100 text-yellow-800",
@@ -34,6 +35,39 @@ function LoanDetailsPage() {
   const [showDisburseConfirm, setShowDisburseConfirm] = useState(false);
   const [disbursing, setDisbursing] = useState(false);
   const [disburseError, setDisburseError] = useState(null);
+  const [downloadingReport, setDownloadingReport] = useState(false);
+  const [reportError, setReportError] = useState(null);
+
+  const handleDownloadReport = async () => {
+    setDownloadingReport(true);
+    setReportError(null);
+    try {
+      const res = await api.get(`/reports/loan/${loan.id}.pdf`, {
+        responseType: "blob",
+      });
+      if (res?.type?.includes("application/json")) {
+        const text = await res.text();
+        let msg = "Failed to generate report.";
+        try {
+          const parsed = JSON.parse(text);
+          msg = parsed.message || parsed.error || msg;
+        } catch (_) { /* ignore */ }
+        throw new Error(msg);
+      }
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(res);
+      link.download = `loan_${loan.id}_report.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(link.href);
+    } catch (err) {
+      console.error("Loan report download error:", err);
+      setReportError(err?.message || "Failed to download loan report.");
+    } finally {
+      setDownloadingReport(false);
+    }
+  };
 
   // ---- Fetch loan details ----
   useEffect(() => {
@@ -185,14 +219,26 @@ function LoanDetailsPage() {
     <div className="flex flex-col items-center min-h-screen bg-gray-100 p-4">
       <div className="w-full max-w-5xl">
         {/* Back link */}
-        <div className="mb-4">
+        <div className="mb-4 flex justify-between items-center">
           <button
             onClick={() => navigate(-1)}
             className="text-red-600 hover:text-red-800 font-medium"
           >
             ← Back
           </button>
+          <button
+            onClick={handleDownloadReport}
+            disabled={downloadingReport}
+            className="bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white px-4 py-2 rounded font-medium"
+          >
+            {downloadingReport ? "Generating PDF..." : "Download Loan Report PDF"}
+          </button>
         </div>
+        {reportError && (
+          <div className="bg-red-50 border border-red-300 text-red-700 px-3 py-2 rounded mb-3 text-sm">
+            {reportError}
+          </div>
+        )}
 
         {/* Header card */}
         <div className="bg-white rounded-2xl shadow-lg p-6 mb-6 border-l-4 border-red-600">
