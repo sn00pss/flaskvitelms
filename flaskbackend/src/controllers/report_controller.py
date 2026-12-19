@@ -426,6 +426,7 @@ def export_loans_xlsx():
         "Created At",
     ]
     ws.append(headers)
+    ws.freeze_panes = "A2"
 
     header_fill = PatternFill("solid", fgColor="FEE2E2")
     header_font = Font(bold=True, color="7F1D1D")
@@ -456,12 +457,39 @@ def export_loans_xlsx():
     # Number format for currency columns
     for row in ws.iter_rows(min_row=2, max_row=ws.max_row):
         row[4].number_format = '#,##0.00'   # Amount
+        row[5].number_format = '0.00'       # Interest Rate (%)
         row[9].number_format = '#,##0.00'   # Total Interest
         row[10].number_format = '#,##0.00'  # Total Owed
         row[11].number_format = '#,##0.00'  # Total Paid
         row[12].number_format = '#,##0.00'  # Remaining
 
     _autosize_columns(ws)
+
+    # --- Summary sheet ---
+    ws_sum = wb.create_sheet("Summary")
+    ws_sum.append(["Metric", "Value"])
+    ws_sum.append(["Total Loans", len(loans)])
+    ws_sum.append(["Total Principal", sum(float(l.amount) for l in loans)])
+    ws_sum.append(["Total Interest", sum(l.get_total_interest() for l in loans)])
+    ws_sum.append(["Total Owed", sum(l.get_total_owed() for l in loans)])
+    ws_sum.append(["Total Paid", sum(l.get_total_paid() for l in loans)])
+    ws_sum.append(["Total Outstanding", sum(l.get_remaining_balance() for l in loans)])
+
+    # Style the summary header
+    for cell in ws_sum[1]:
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center")
+
+    # Format number cells in the summary
+    for row in ws_sum.iter_rows(min_row=2, max_row=ws_sum.max_row):
+        if row[0].value not in ("Total Loans",):
+            row[1].number_format = '#,##0.00'
+
+    _autosize_columns(ws_sum)
+
+    # Make Loans tab the active one
+    wb.active = 0
 
     buffer = io.BytesIO()
     wb.save(buffer)
@@ -503,6 +531,7 @@ def export_payments_xlsx():
     headers = ["Payment ID", "Loan ID", "Borrower Name", "Borrower Email",
                "Amount", "Method", "Reference", "Status", "Created At"]
     ws.append(headers)
+    ws.freeze_panes = "A2"
 
     header_fill = PatternFill("solid", fgColor="FEE2E2")
     header_font = Font(bold=True, color="7F1D1D")
