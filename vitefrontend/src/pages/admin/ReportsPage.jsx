@@ -1,5 +1,6 @@
 // C:\Users\frban\Documents\SIX3ZERO-LMS\vitefrontend\src\pages\admin\ReportsPage.jsx
 import React, { useState } from "react";
+import { Link } from "react-router-dom";
 import api from "../../services/api";
 
 const REPORT_TYPES = [
@@ -77,6 +78,11 @@ export default function ReportsPage() {
   return (
     <div className="min-h-screen bg-gray-100 p-4">
       <div className="max-w-3xl mx-auto bg-white rounded-2xl shadow-lg p-8">
+        <div className="mb-4">
+          <Link to="/admin" className="text-red-600 hover:text-red-800 font-medium">
+            ← Back to Admin
+          </Link>
+        </div>
         <h1 className="text-3xl font-bold text-red-700 mb-2">Reports &amp; Exports</h1>
         <p className="text-gray-600 mb-6 text-sm">
           Download CSV or PDF reports of loans and payments.

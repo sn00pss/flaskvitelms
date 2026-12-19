@@ -209,7 +209,7 @@ function AdminPage() {
             </p>
             <div className="flex flex-wrap gap-2">
               <button
-                onClick={() => window.open("/admin/reports", "_blank")}
+                onClick={() => navigate("/admin/reports")}
                 className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded font-medium"
               >
                 Open Reports Page →
