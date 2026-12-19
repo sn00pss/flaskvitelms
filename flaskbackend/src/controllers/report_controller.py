@@ -213,12 +213,12 @@ def export_loans_pdf():
         data.append([
             str(l.id),
             f"{b.name if b else ''} ({b.email if b else ''})"[:30],
-            f"₱{float(l.amount):,.2f}",
+            f"PHP {float(l.amount):,.2f}",
             f"{float(l.interest_rate):.2f}%",
             f"{l.term_months}m",
             (l.status.value if l.status else "").upper(),
-            f"₱{l.get_total_paid():,.2f}",
-            f"₱{l.get_remaining_balance():,.2f}",
+            f"PHP {float(l.get_total_paid()):,.2f}",
+            f"PHP {float(l.get_remaining_balance()):,.2f}",
             l.created_at.strftime("%Y-%m-%d") if l.created_at else "",
         ])
 
@@ -340,7 +340,7 @@ def export_payments_pdf():
             str(p.id),
             str(p.loan_id),
             f"{b.name if b else ''} ({b.email if b else ''})"[:28],
-            f"₱{float(p.amount):,.2f}",
+            f"PHP {float(p.amount):,.2f}",
             p.method or "",
             p.transaction_reference or "",
             (p.status.value if p.status else "").upper(),
