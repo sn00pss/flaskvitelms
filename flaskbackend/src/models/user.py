@@ -1,3 +1,4 @@
+# C:\Users\frban\Documents\SIX3ZERO-LMS\flaskbackend\src\models\user.py
 from src.extensions import db
 from src.models.base import BaseModel
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -18,7 +19,14 @@ class User(BaseModel):
     last_login = db.Column(db.DateTime, nullable=True)
     # created_at / updated_at inherited from BaseModel
 
-    loans = db.relationship('Loan', back_populates='borrower', lazy='dynamic')
+    # ⬇️ UPDATED: Loan.user_id is the user → loan link (optional).
+    # The primary link is now Loan.borrower_id → borrowers.id
+    loans = db.relationship(
+        'Loan',
+        back_populates='user',
+        lazy='dynamic',
+        foreign_keys='Loan.user_id',
+    )
     payments = db.relationship('Payment', back_populates='payer', lazy='dynamic')
     transactions = db.relationship('Transaction', back_populates='payer', lazy='dynamic')
 

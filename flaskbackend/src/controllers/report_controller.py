@@ -14,10 +14,12 @@ from src.utils.response import success_response, error_response
 
 
 # ============================================================
-# Existing loan report (JSON) — kept as-is
+# Existing loan report (JSON)
 # ============================================================
 def get_loan_report(loan_id):
     """Generate a loan report. Enforces ownership unless admin."""
+    from src.services.loan_service import _user_can_access_loan
+
     current_user_id = get_jwt_identity()
     claims = get_jwt() or {}
     is_admin = claims.get("role") == "admin"
@@ -26,7 +28,7 @@ def get_loan_report(loan_id):
     if not loan:
         return error_response("not_found", "Loan not found", 404)
 
-    if not is_admin and loan.borrower_id != int(current_user_id):
+    if not _user_can_access_loan(loan, current_user_id, is_admin):
         return error_response("forbidden", "You do not have access to this loan", 403)
 
     payments = loan.payments.all()
@@ -35,15 +37,20 @@ def get_loan_report(loan_id):
         if p.status == PaymentStatus.COMPLETED
     )
 
+    b = loan.borrower
     report = {
         "loan_id": loan.id,
         "borrower_id": loan.borrower_id,
+        "borrower_number": b.borrower_number if b else None,
+        "borrower_display_name": b.display_name if b else None,
         "amount": float(loan.amount),
         "interest_rate": float(loan.interest_rate),
         "term_months": loan.term_months,
         "status": loan.status.value if loan.status else None,
+        "total_interest": loan.get_total_interest(),
+        "total_owed": loan.get_total_owed(),
         "total_paid": float(total_paid),
-        "remaining_balance": float(loan.amount) - float(total_paid),
+        "remaining_balance": loan.get_remaining_balance(),
         "payment_count": len(payments),
     }
 
@@ -122,12 +129,20 @@ def _require_openpyxl():
 
 
 def _autosize_columns(ws, min_width=8, max_width=40):
-    """Best-effort column width from longest cell value."""
     from openpyxl.utils import get_column_letter
     for col in ws.columns:
         letter = get_column_letter(col[0].column)
         longest = max((len(str(c.value or "")) for c in col), default=0)
         ws.column_dimensions[letter].width = min(max(longest + 2, min_width), max_width)
+
+
+def _borrower_label(b):
+    """Safe display string for a borrower (Borrower model or None)."""
+    if not b:
+        return ""
+    name = getattr(b, "display_name", None) or getattr(b, "business_name", None) or ""
+    email = getattr(b, "email", None) or ""
+    return f"{name} ({email})".strip() if email else name
 
 
 # ============================================================
@@ -149,7 +164,7 @@ def export_loans_csv():
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow([
-        "Loan ID", "Borrower ID", "Borrower Name", "Borrower Email",
+        "Loan ID", "Borrower ID", "Borrower Number", "Borrower Name", "Borrower Email",
         "Amount", "Interest Rate (%)", "Term (months)", "Status", "Purpose",
         "Total Interest", "Total Owed", "Total Paid", "Remaining Balance",
         "Created At",
@@ -160,7 +175,8 @@ def export_loans_csv():
         writer.writerow([
             loan.id,
             loan.borrower_id,
-            borrower.name if borrower else "",
+            borrower.borrower_number if borrower else "",
+            borrower.display_name if borrower else "",
             borrower.email if borrower else "",
             f"{float(loan.amount):.2f}",
             f"{float(loan.interest_rate):.2f}",
@@ -229,7 +245,7 @@ def export_loans_pdf():
     ]
 
     headers = [
-        "ID", "Borrower", "Amount", "Rate", "Term", "Status",
+        "ID", "Borrower #", "Borrower", "Amount", "Rate", "Term", "Status",
         "Total Paid", "Remaining", "Created",
     ]
     data = [headers]
@@ -237,7 +253,8 @@ def export_loans_pdf():
         b = l.borrower
         data.append([
             str(l.id),
-            f"{b.name if b else ''} ({b.email if b else ''})"[:30],
+            (b.borrower_number if b else "")[:14],
+            _borrower_label(b)[:30],
             f"PHP {float(l.amount):,.2f}",
             f"{float(l.interest_rate):.2f}%",
             f"{l.term_months}m",
@@ -252,10 +269,10 @@ def export_loans_pdf():
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#fee2e2")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.HexColor("#7f1d1d")),
         ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-        ("FONTSIZE", (0, 0), (-1, -1), 8),
+        ("FONTSIZE", (0, 0), (-1, -1), 7),
         ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#f3d1d1")),
         ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#fff7f7")]),
-        ("ALIGN", (2, 1), (-1, -1), "RIGHT"),
+        ("ALIGN", (3, 1), (-1, -1), "RIGHT"),
     ]))
     story.append(table)
     doc.build(story)
@@ -286,7 +303,7 @@ def export_payments_csv():
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow([
-        "Payment ID", "Loan ID", "Borrower", "Amount",
+        "Payment ID", "Loan ID", "Borrower Number", "Borrower", "Amount",
         "Method", "Reference", "Status", "Created At",
     ])
 
@@ -296,7 +313,8 @@ def export_payments_csv():
         writer.writerow([
             p.id,
             p.loan_id,
-            f"{borrower.name if borrower else ''} ({borrower.email if borrower else ''})",
+            borrower.borrower_number if borrower else "",
+            _borrower_label(borrower),
             f"{float(p.amount):.2f}",
             p.method or "",
             p.transaction_reference or "",
@@ -364,7 +382,7 @@ def export_payments_pdf():
         data.append([
             str(p.id),
             str(p.loan_id),
-            f"{b.name if b else ''} ({b.email if b else ''})"[:28],
+            _borrower_label(b)[:28],
             f"PHP {float(p.amount):,.2f}",
             p.method or "",
             p.transaction_reference or "",
@@ -422,7 +440,7 @@ def export_loans_xlsx():
     ws.title = "Loans"
 
     headers = [
-        "Loan ID", "Borrower ID", "Borrower Name", "Borrower Email",
+        "Loan ID", "Borrower ID", "Borrower Number", "Borrower Name", "Borrower Email",
         "Amount", "Interest Rate (%)", "Term (months)", "Status", "Purpose",
         "Total Interest", "Total Owed", "Total Paid", "Remaining Balance",
         "Created At",
@@ -442,7 +460,8 @@ def export_loans_xlsx():
         ws.append([
             loan.id,
             loan.borrower_id,
-            b.name if b else "",
+            b.borrower_number if b else "",
+            b.display_name if b else "",
             b.email if b else "",
             float(loan.amount),
             float(loan.interest_rate),
@@ -457,12 +476,12 @@ def export_loans_xlsx():
         ])
 
     for row in ws.iter_rows(min_row=2, max_row=ws.max_row):
-        row[4].number_format = '#,##0.00'   # Amount
-        row[5].number_format = '0.00'       # Interest Rate (%)
-        row[9].number_format = '#,##0.00'   # Total Interest
-        row[10].number_format = '#,##0.00'  # Total Owed
-        row[11].number_format = '#,##0.00'  # Total Paid
-        row[12].number_format = '#,##0.00'  # Remaining
+        row[5].number_format = '#,##0.00'   # Amount
+        row[6].number_format = '0.00'       # Interest Rate (%)
+        row[10].number_format = '#,##0.00'  # Total Interest
+        row[11].number_format = '#,##0.00'  # Total Owed
+        row[12].number_format = '#,##0.00'  # Total Paid
+        row[13].number_format = '#,##0.00'  # Remaining
 
     _autosize_columns(ws)
 
@@ -525,7 +544,7 @@ def export_payments_xlsx():
     ws = wb.active
     ws.title = "Payments"
 
-    headers = ["Payment ID", "Loan ID", "Borrower Name", "Borrower Email",
+    headers = ["Payment ID", "Loan ID", "Borrower Number", "Borrower Name", "Borrower Email",
                "Amount", "Method", "Reference", "Status", "Created At"]
     ws.append(headers)
     ws.freeze_panes = "A2"
@@ -543,7 +562,8 @@ def export_payments_xlsx():
         ws.append([
             p.id,
             p.loan_id,
-            b.name if b else "",
+            b.borrower_number if b else "",
+            b.display_name if b else "",
             b.email if b else "",
             float(p.amount),
             p.method or "",
@@ -553,7 +573,7 @@ def export_payments_xlsx():
         ])
 
     for row in ws.iter_rows(min_row=2, max_row=ws.max_row):
-        row[4].number_format = '#,##0.00'  # Amount
+        row[5].number_format = '#,##0.00'  # Amount
 
     _autosize_columns(ws)
 
@@ -584,7 +604,6 @@ def export_audit_log_csv():
     for clause in _date_range_clauses(AuditLog, filters["start_date"], filters["end_date"]):
         query = query.filter(clause)
 
-    # Honour action + user_id filters so CSV matches what's visible in the table
     if filters["action"]:
         query = query.filter(AuditLog.action == filters["action"])
     if filters["user_id"]:
@@ -595,7 +614,6 @@ def export_audit_log_csv():
 
     logs = query.order_by(AuditLog.created_at.desc()).all()
 
-    # Preload users to avoid N+1 queries
     user_ids = {log.user_id for log in logs if log.user_id}
     users_by_id = {}
     if user_ids:
@@ -605,13 +623,8 @@ def export_audit_log_csv():
     output = io.StringIO()
     writer = csv.writer(output)
     writer.writerow([
-        "Audit ID",
-        "User ID",
-        "User Email",
-        "User Name",
-        "Action",
-        "Details",
-        "Created At",
+        "Audit ID", "User ID", "User Email", "User Name",
+        "Action", "Details", "Created At",
     ])
 
     for log in logs:
@@ -639,6 +652,8 @@ def export_audit_log_csv():
 # ============================================================
 def export_loan_detail_pdf(loan_id):
     """Single-loan PDF: loan header + schedule + payment history."""
+    from src.services.loan_service import _user_can_access_loan
+
     current_user_id = get_jwt_identity()
     claims = get_jwt() or {}
     is_admin = claims.get("role") == "admin"
@@ -646,7 +661,7 @@ def export_loan_detail_pdf(loan_id):
     loan = db.session.get(Loan, loan_id)
     if not loan:
         return error_response("not_found", "Loan not found", 404)
-    if not is_admin and loan.borrower_id != int(current_user_id):
+    if not _user_can_access_loan(loan, current_user_id, is_admin):
         return error_response("forbidden", "You do not have access to this loan", 403)
 
     ok, err = _require_reportlab()
@@ -681,7 +696,8 @@ def export_loan_detail_pdf(loan_id):
 
     b = loan.borrower
     summary = [
-        ["Borrower:", f"{b.name if b else ''} ({b.email if b else ''})"],
+        ["Borrower #:", b.borrower_number if b else "—"],
+        ["Borrower:", _borrower_label(b)],
         ["Principal:", f"PHP {float(loan.amount):,.2f}"],
         ["Interest Rate:", f"{float(loan.interest_rate):.2f}%"],
         ["Term:", f"{loan.term_months} months"],

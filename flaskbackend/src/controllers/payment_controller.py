@@ -1,3 +1,4 @@
+# C:\Users\frban\Documents\SIX3ZERO-LMS\flaskbackend\src\controllers\payment_controller.py
 import uuid
 import logging
 
@@ -27,21 +28,31 @@ def _is_admin() -> bool:
     return claims.get("role") == "admin"
 
 
+def _is_admin_or_staff() -> bool:
+    claims = get_jwt() or {}
+    return claims.get("role") in {"admin", "staff"}
+
+
 def _get_loan_owned_or_admin(loan_id, user_id):
     """
-    Fetch a loan, ensuring the current user owns it or is admin.
-    Returns (loan, error_response) — one of them is None.
+    Fetch a loan, ensuring the current user owns it or is admin/staff.
+
+    Ownership check now uses loan_service._user_can_access_loan (which handles
+    the new Borrower FK: loan.user_id == current user, or email soft-link).
     """
+    from src.services.loan_service import _user_can_access_loan
+
     loan = db.session.get(Loan, loan_id)
     if not loan:
         return None, error_response('not_found', "Loan not found", 404)
-    if loan.borrower_id != int(user_id) and not _is_admin():
+
+    if not _user_can_access_loan(loan, user_id, _is_admin() or _is_admin_or_staff()):
         return None, error_response('forbidden', "You do not have access to this loan", 403)
+
     return loan, None
 
 
 def create_payment(user_id, data):
-    # --- Validate required fields ---
     missing = [
         k for k in REQUIRED_CREATE_FIELDS
         if k not in data or data[k] in (None, '')
@@ -53,7 +64,6 @@ def create_payment(user_id, data):
             400,
         )
 
-    # --- Type coercion ---
     try:
         loan_id = int(data['loan_id'])
         amount = float(data['amount'])
@@ -62,12 +72,10 @@ def create_payment(user_id, data):
     except (TypeError, ValueError) as e:
         return error_response('invalid_input', f"Invalid loan_id or amount: {e}", 400)
 
-    # --- Ownership check ---
     loan, err = _get_loan_owned_or_admin(loan_id, user_id)
     if err:
         return err
 
-    # --- Create ---
     try:
         payment = Payment(
             loan_id=loan.id,
@@ -80,13 +88,11 @@ def create_payment(user_id, data):
         db.session.add(payment)
         db.session.commit()
 
-        # Update loan balance — may mark loan as PAID if fully paid
         loan.update_balance()
         db.session.commit()
 
         logger.info(f"Payment {payment.transaction_reference} created for loan {loan.id} by user {user_id}")
 
-        # ✅ AUDIT: payment created
         log_action(
             user_id=user_id,
             action="payment_created",
@@ -124,6 +130,8 @@ def get_payments(user_id, loan_id):
 
 
 def get_payment_details(user_id, payment_id):
+    from src.services.loan_service import _user_can_access_loan
+
     payment = db.session.get(Payment, payment_id)
     if not payment:
         return error_response('not_found', "Payment not found", 404)
@@ -132,7 +140,7 @@ def get_payment_details(user_id, payment_id):
     if not loan:
         return error_response('not_found', "Associated loan not found", 404)
 
-    if loan.borrower_id != int(user_id) and not _is_admin():
+    if not _user_can_access_loan(loan, user_id, _is_admin() or _is_admin_or_staff()):
         return error_response('forbidden', "You do not have access to this payment", 403)
 
     return success_response(data={'payment': payment.to_dict()})
@@ -153,7 +161,6 @@ def process_payment_webhook(data, signature_valid):
         logger.warning(f"Webhook for unknown transaction: {transaction_ref}")
         return error_response('not_found', 'Payment not found', 404)
 
-    # Idempotency — webhooks retry; don't double-process
     if payment.status in (PaymentStatus.COMPLETED, PaymentStatus.REFUNDED):
         return success_response(message='Webhook already processed')
 
@@ -171,7 +178,6 @@ def process_payment_webhook(data, signature_valid):
     db.session.commit()
     logger.info(f"Webhook processed: {transaction_ref} → {new_status.value}")
 
-    # ✅ AUDIT: webhook processed (system action — no user_id)
     log_action(
         user_id=None,
         action="webhook_processed",

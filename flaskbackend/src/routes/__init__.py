@@ -13,6 +13,7 @@ from .notification_routes import notification_bp
 from .meta_routes import meta_bp
 from .report_routes import report_bp
 from .analytics_routes import analytics_bp   # ← ADD
+from .borrower_routes import borrower_bp
 from src.swagger import create_swagger_blueprint, SWAGGER_URL
 
 logger = logging.getLogger(__name__)
@@ -38,7 +39,8 @@ def register_routes(app):
         auth_bp, user_bp, admin_bp,
         loan_bp, payment_bp, transaction_bp,
         notification_bp, meta_bp, report_bp,
-        analytics_bp,   # ← ADD
+        analytics_bp,  
+        borrower_bp,
         static_bp,
     ]
 

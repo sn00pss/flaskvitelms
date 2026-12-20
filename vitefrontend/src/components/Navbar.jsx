@@ -26,6 +26,11 @@ const Navbar = () => {
           <Link to="/loans" className="text-gray-700 hover:text-red-600">
             My Loans
           </Link>
+          {(user.role === "admin" || user.role === "staff") && (
+            <Link to="/borrowers" className="text-gray-700 hover:text-red-600">
+              Borrowers
+            </Link>
+          )}
           {user.role === "admin" && (
             <Link to="/admin" className="text-gray-700 hover:text-red-600">
               Admin

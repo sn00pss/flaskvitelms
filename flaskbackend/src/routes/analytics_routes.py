@@ -1,3 +1,4 @@
+# C:\Users\frban\Documents\SIX3ZERO-LMS\flaskbackend\src\routes\analytics_routes.py
 from flask import Blueprint
 from flask_jwt_extended import jwt_required, get_jwt
 from collections import defaultdict
@@ -5,6 +6,7 @@ from collections import defaultdict
 from src.models.loan import Loan
 from src.models.payment import Payment
 from src.models.user import User
+from src.models.borrower import Borrower       # ← NEW
 from src.enums import LoanStatus, PaymentStatus
 from src.utils.response import success_response, error_response
 import logging
@@ -25,7 +27,7 @@ def get_analytics_summary():
       - status_breakdown: { status: { count, value } }
       - monthly_loans: { "YYYY-MM": count }
       - monthly_payments: { "YYYY-MM": total_amount }
-      - top_borrowers: [ { user_id, name, email, loan_count, total_amount } ]
+      - top_borrowers: [ { user_id, name, email, loan_count, total_amount } ]  (borrower info)
       - recent_loans: [ ... last 5 loans ... ]
     """
     claims = get_jwt() or {}
@@ -33,10 +35,11 @@ def get_analytics_summary():
         return error_response("forbidden", "Admin access required", 403)
 
     try:
-        # ---------- Totals ----------
+        # ---------- Data ----------
         loans = Loan.query.all()
         payments = Payment.query.all()
         users = User.query.all()
+        borrowers = Borrower.query.all()
 
         total_loans = len(loans)
         total_users = len(users)
@@ -56,18 +59,13 @@ def get_analytics_summary():
             status_breakdown[key]["count"] += 1
             status_breakdown[key]["value"] += float(loan.amount)
 
-        # ---------- Disbursed value + interest earned ----------
-        # Disbursed = loans that are active/paid (money was released)
+        # ---------- Disbursed + interest earned ----------
         disbursed_statuses = {"active", "paid", "defaulted", "closed"}
         total_disbursed = sum(
             float(loan.amount) for loan in loans
             if (loan.status.value if loan.status else "") in disbursed_statuses
         )
 
-        # Interest earned = total paid - principal portion paid
-        # Simplified: total_paid - (total principal of paid+active loans that are fully paid)
-        # Better approximation: use the loan's total interest from amortization
-        # For now, we approximate as total_paid - sum(principal of fully paid loans)
         paid_loans = [l for l in loans if l.status and l.status.value == "paid"]
         total_interest_earned = sum(
             _estimate_interest_earned(loan, payments) for loan in paid_loans
@@ -87,7 +85,7 @@ def get_analytics_summary():
                 key = payment.created_at.strftime("%Y-%m")
                 monthly_payments[key] += float(payment.amount)
 
-        # ---------- Top borrowers ----------
+        # ---------- Top borrowers (grouped by Borrower id) ----------
         borrower_stats = defaultdict(lambda: {"loan_count": 0, "total_amount": 0.0, "paid": 0.0})
         loan_by_id = {l.id: l for l in loans}
 
@@ -102,15 +100,20 @@ def get_analytics_summary():
                 if loan:
                     borrower_stats[loan.borrower_id]["paid"] += float(payment.amount)
 
-        # Attach user names
-        user_by_id = {u.id: u for u in users}
+        borrower_by_id = {b.id: b for b in borrowers}
+
         top_borrowers = []
         for bid, stats in borrower_stats.items():
-            user = user_by_id.get(bid)
+            b = borrower_by_id.get(bid)
             top_borrowers.append({
-                "user_id": bid,
-                "name": user.name if user else f"User #{bid}",
-                "email": user.email if user else "",
+                # Keep the same response keys as before so AdminAnalytics.jsx
+                # doesn't need changes in Phase 1. Add explicit borrower fields
+                # alongside for future use.
+                "user_id": bid,                        # legacy key — now borrower_id
+                "borrower_id": bid,
+                "borrower_number": b.borrower_number if b else None,
+                "name": b.display_name if b else f"Borrower #{bid}",
+                "email": b.email if b else "",
                 "loan_count": stats["loan_count"],
                 "total_amount": stats["total_amount"],
                 "paid": stats["paid"],
@@ -122,15 +125,17 @@ def get_analytics_summary():
         recent_loans = sorted(
             loans,
             key=lambda l: l.created_at or "",
-            reverse=True
+            reverse=True,
         )[:5]
 
         recent_loans_data = []
         for loan in recent_loans:
-            user = user_by_id.get(loan.borrower_id)
+            b = borrower_by_id.get(loan.borrower_id)
             recent_loans_data.append({
                 "id": loan.id,
-                "borrower_name": user.name if user else f"User #{loan.borrower_id}",
+                "borrower_id": loan.borrower_id,
+                "borrower_number": b.borrower_number if b else None,
+                "borrower_name": b.display_name if b else f"Borrower #{loan.borrower_id}",
                 "amount": float(loan.amount),
                 "status": loan.status.value if loan.status else "unknown",
                 "created_at": loan.created_at.isoformat() if loan.created_at else None,
@@ -157,16 +162,11 @@ def get_analytics_summary():
 
 
 def _estimate_interest_earned(loan, payments):
-    """
-    Estimate interest earned on a fully-paid loan.
-
-    For a loan with amount P, rate r (annual), term n months:
-    total_interest = P * ((1 + r/12)^n - 1) approximately
-    Or: (monthly_payment * n) - P
-
-    Since we already have all payments, we can sum them and subtract P.
-    """
-    loan_payments = [p for p in payments if p.loan_id == loan.id and p.status == PaymentStatus.COMPLETED]
+    """Estimate interest earned on a fully-paid loan."""
+    loan_payments = [
+        p for p in payments
+        if p.loan_id == loan.id and p.status == PaymentStatus.COMPLETED
+    ]
     total_paid = sum(float(p.amount) for p in loan_payments)
     interest = total_paid - float(loan.amount)
     return max(interest, 0.0)

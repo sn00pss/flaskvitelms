@@ -30,6 +30,9 @@ const UserDashboard = lazy(() => import("../pages/user/UserDashboard"));
 const VerifyEmailPage = lazy(() => import("../pages/auth/VerifyEmailPage"));
 const ForgotPasswordPage = lazy(() => import("../pages/auth/ForgotPasswordPage")); // ✅ NEW
 const ResetPasswordPage = lazy(() => import("../pages/auth/ResetPasswordPage"));   // ✅ NEW
+const BorrowersPage = lazy(() => import("../pages/borrowers/BorrowersPage"));
+const BorrowerFormPage = lazy(() => import("../pages/borrowers/BorrowerFormPage"));
+const BorrowerDetailPage = lazy(() => import("../pages/borrowers/BorrowerDetailPage"));
 
 const ReactQueryDevtools = import.meta.env.DEV
   ? lazy(() =>
@@ -169,6 +172,38 @@ function App() {
                         element={
                           <ProtectedRoute>
                             <UserDashboard />
+                          </ProtectedRoute>
+                        }
+                      />
+                      <Route
+                        path="/borrowers"
+                        element={
+                          <ProtectedRoute roles={["admin", "staff"]}>
+                            <BorrowersPage />
+                          </ProtectedRoute>
+                        }
+                      />
+                      <Route
+                        path="/borrowers/new"
+                        element={
+                          <ProtectedRoute roles={["admin", "staff"]}>
+                            <BorrowerFormPage />
+                          </ProtectedRoute>
+                        }
+                      />
+                      <Route
+                        path="/borrowers/:id"
+                        element={
+                          <ProtectedRoute roles={["admin", "staff"]}>
+                            <BorrowerDetailPage />
+                          </ProtectedRoute>
+                        }
+                      />
+                      <Route
+                        path="/borrowers/:id/edit"
+                        element={
+                          <ProtectedRoute roles={["admin", "staff"]}>
+                            <BorrowerFormPage />
                           </ProtectedRoute>
                         }
                       />

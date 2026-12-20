@@ -117,6 +117,12 @@ class Config:
     ]
 
     # --------------------------------------------------
+    # File uploads (Phase 3 will use these)
+    # --------------------------------------------------
+    UPLOAD_FOLDER = str(instance_dir / "uploads")
+    MAX_CONTENT_LENGTH = 10 * 1024 * 1024  # 10 MB per request
+
+    # --------------------------------------------------
     # Init helper
     # --------------------------------------------------
     @staticmethod
@@ -124,5 +130,7 @@ class Config:
         try:
             instance_dir.mkdir(parents=True, exist_ok=True)
             (instance_dir / "logs").mkdir(parents=True, exist_ok=True)
+            (instance_dir / "uploads").mkdir(parents=True, exist_ok=True)
+            (instance_dir / "uploads" / "borrowers").mkdir(parents=True, exist_ok=True)
         except OSError as e:
             app.logger.warning(f"Could not create instance/logs directories: {e}")

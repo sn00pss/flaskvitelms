@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useLoanContext } from "../context/LoanContext";
 
-const LoanApplicationForm = ({ onClose, onSuccess }) => {
+const LoanApplicationForm = ({ onClose, onSuccess, borrowerId = null }) => {
   const { fetchLoans } = useLoanContext();
   const [formData, setFormData] = useState({
     amount: "",
@@ -49,6 +49,7 @@ const LoanApplicationForm = ({ onClose, onSuccess }) => {
         interest_rate: parseFloat(formData.interest_rate),
         term_months: parseInt(formData.term_months, 10),
         purpose: formData.purpose || null,
+        ...(borrowerId ? { borrower_id: borrowerId } : {}),
       });
 
       // Refresh loans list

@@ -1,3 +1,4 @@
+# C:\Users\frban\Documents\SIX3ZERO-LMS\flaskbackend\src\controllers\transaction_controller.py
 from flask_jwt_extended import get_jwt
 
 from src.models.transaction import Transaction
@@ -18,18 +19,26 @@ def _is_admin() -> bool:
     return claims.get("role") == "admin"
 
 
+def _is_admin_or_staff() -> bool:
+    claims = get_jwt() or {}
+    return claims.get("role") in {"admin", "staff"}
+
+
 def _get_loan_owned_or_admin(loan_id, user_id):
-    """Fetch a loan, ensuring the current user owns it or is admin."""
+    """Fetch a loan, ensuring the current user owns it or is admin/staff."""
+    from src.services.loan_service import _user_can_access_loan
+
     loan = db.session.get(Loan, loan_id)
     if not loan:
         return None, error_response('not_found', "Loan not found", 404)
-    if loan.borrower_id != int(user_id) and not _is_admin():
+
+    if not _user_can_access_loan(loan, user_id, _is_admin() or _is_admin_or_staff()):
         return None, error_response('forbidden', "You do not have access to this loan", 403)
+
     return loan, None
 
 
 def create_transaction(user_id, data):
-    # --- Field presence ---
     missing = [
         k for k in REQUIRED_CREATE_FIELDS
         if k not in data or data[k] in (None, '')
@@ -41,7 +50,6 @@ def create_transaction(user_id, data):
             400,
         )
 
-    # --- Type coercion ---
     try:
         loan_id = int(data['loan_id'])
         amount = float(data['amount'])
@@ -50,7 +58,6 @@ def create_transaction(user_id, data):
     except (TypeError, ValueError) as e:
         return error_response('invalid_input', f"Invalid loan_id or amount: {e}", 400)
 
-    # --- Enum validation ---
     try:
         tx_type = TransactionType(str(data['transaction_type']).lower())
     except ValueError:
@@ -61,12 +68,10 @@ def create_transaction(user_id, data):
             400,
         )
 
-    # --- Loan ownership ---
     loan, err = _get_loan_owned_or_admin(loan_id, user_id)
     if err:
         return err
 
-    # --- Create ---
     try:
         transaction = Transaction(
             loan_id=loan.id,
@@ -93,11 +98,9 @@ def create_transaction(user_id, data):
 
 
 def get_transactions_by_loan(user_id, loan_id, page=1, per_page=20):
-    # Cap page size
     per_page = min(max(int(per_page), 1), MAX_PAGE_SIZE)
     page = max(int(page), 1)
 
-    # Ownership check on the LOAN, not on any transaction
     loan, err = _get_loan_owned_or_admin(loan_id, user_id)
     if err:
         return err
@@ -122,11 +125,18 @@ def get_transactions_by_loan(user_id, loan_id, page=1, per_page=20):
 
 
 def get_transaction_details(user_id, transaction_id):
+    from src.services.loan_service import _user_can_access_loan
+
     transaction = db.session.get(Transaction, transaction_id)
     if not transaction:
         return error_response('not_found', "Transaction not found", 404)
 
-    if transaction.payer_id != int(user_id) and not _is_admin():
+    # Check via the linked loan (ownership lives on the loan/borrower, not the transaction)
+    loan = db.session.get(Loan, transaction.loan_id)
+    if not loan:
+        return error_response('not_found', "Associated loan not found", 404)
+
+    if not _user_can_access_loan(loan, user_id, _is_admin() or _is_admin_or_staff()):
         return error_response('forbidden', "You do not have access to this transaction", 403)
 
     return success_response(data={"transaction": transaction.to_dict()})

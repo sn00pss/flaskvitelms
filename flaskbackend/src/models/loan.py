@@ -10,9 +10,13 @@ PAYABLE_STATES = {LoanStatus.APPROVED, LoanStatus.ACTIVE}
 
 
 class Loan(BaseModel):
-    __tablename__ = 'loans'
+    __tablename__ = "loans"
 
-    borrower_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
+    # ⬇️ NEW: borrower_id → borrowers.id
+    borrower_id = db.Column(db.Integer, db.ForeignKey("borrowers.id"), nullable=False)
+    # ⬇️ NEW: optional link to a login account (User) — for borrowers who have one
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
+
     amount = db.Column(db.Float, nullable=False)
     interest_rate = db.Column(db.Float, nullable=False)
     term_months = db.Column(db.Integer, nullable=False)
@@ -23,9 +27,13 @@ class Loan(BaseModel):
     )
     purpose = db.Column(db.String(255), nullable=True)
 
-    borrower = db.relationship('User', back_populates='loans')
-    payments = db.relationship('Payment', back_populates='loan', lazy='dynamic')
-    transactions = db.relationship('Transaction', back_populates='loan', lazy='dynamic')
+    borrower = db.relationship(
+        "Borrower", back_populates="loans", foreign_keys=[borrower_id]
+    )
+    user = db.relationship("User", foreign_keys=[user_id])
+
+    payments = db.relationship("Payment", back_populates="loan", lazy="dynamic")
+    transactions = db.relationship("Transaction", back_populates="loan", lazy="dynamic")
 
     def validate(self):
         if not self.amount or self.amount <= 0:
@@ -47,11 +55,6 @@ class Loan(BaseModel):
         )
 
     def get_total_interest(self):
-        """
-        Amortized total interest, using the same annuity formula as
-        loan_service.generate_amortization_schedule so figures reconcile
-        to the centavo.
-        """
         if not self.amount or not self.term_months:
             return 0.0
         if not self.interest_rate:
@@ -71,8 +74,6 @@ class Loan(BaseModel):
         else:
             monthly_payment = principal / months
 
-        # Match schedule precision: sum per-month interest from the
-        # same logic the schedule uses (avoids rounding drift).
         remaining_balance = principal
         total_interest = 0.0
         for i in range(1, months + 1):
@@ -91,11 +92,9 @@ class Loan(BaseModel):
         return round(total_interest, 2)
 
     def get_total_owed(self):
-        """Total amount the borrower must pay = principal + total interest."""
         return float(self.amount) + self.get_total_interest()
 
     def get_remaining_balance(self):
-        """Remaining balance = total owed − total paid (principal + interest model)."""
         return max(self.get_total_owed() - self.get_total_paid(), 0.0)
 
     def to_dict(self, include_payments=False):
@@ -110,18 +109,24 @@ class Loan(BaseModel):
         data = super().to_dict()
         data.update({
             "borrower_id": self.borrower_id,
+            "user_id": self.user_id,
             "amount": float(self.amount),
             "interest_rate": float(self.interest_rate),
             "term_months": self.term_months,
             "purpose": self.purpose,
             "status": self.status.value if self.status else None,
-            # Real-time figures derived from payments
             "total_interest": round(total_interest, 2),
             "total_owed": round(total_owed, 2),
             "total_paid": round(total_paid, 2),
             "remaining_balance": round(remaining, 2),
             "progress_percent": round(progress_percent, 2),
         })
+
+        # Include human-readable borrower info so UI can render without extra calls
+        b = self.borrower
+        if b:
+            data["borrower_number"] = b.borrower_number
+            data["borrower_display_name"] = b.display_name
 
         if include_payments:
             payments = self.payments.all()
@@ -130,16 +135,10 @@ class Loan(BaseModel):
         return data
 
     def update_balance(self):
-        """
-        Recompute remaining balance and flip loan to PAID when fully repaid.
-        Uses total_owed (principal + interest).
-        """
         remaining = self.get_remaining_balance()
-
         if remaining <= 0 and self.status in PAYABLE_STATES:
             self.status = LoanStatus.PAID
             self.save()
-
         return remaining
 
     def __repr__(self):

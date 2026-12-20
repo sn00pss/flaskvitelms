@@ -1,18 +1,15 @@
+# C:\Users\frban\Documents\SIX3ZERO-LMS\flaskbackend\src\services\loan_service.py
 from datetime import datetime
 from dateutil.relativedelta import relativedelta
+from flask_jwt_extended import get_jwt
 
 from src.extensions import db
 from src.models.loan import Loan
-from src.models.payment import Payment
 from src.enums import LoanStatus, PaymentStatus
 from src.utils.response import success_response, error_response
 
 
 def generate_amortization_schedule(loan):
-    """
-    Full amortization schedule with principal/interest split.
-    Returns: [{month, due_date, payment, principal, interest, balance}]
-    """
     schedule = []
     if not loan.term_months or loan.term_months <= 0:
         return schedule
@@ -21,7 +18,6 @@ def generate_amortization_schedule(loan):
     monthly_rate = float(loan.interest_rate) / 100.0 / 12.0
     months = loan.term_months
 
-    # Annuity formula with underflow guard
     if monthly_rate > 0:
         factor = (1 + monthly_rate) ** months
         monthly_payment = (
@@ -62,33 +58,44 @@ def generate_amortization_schedule(loan):
     return schedule
 
 
+def _user_can_access_loan(loan, user_id, is_admin):
+    if is_admin:
+        return True
+    if loan.user_id is not None and str(loan.user_id) == str(user_id):
+        return True
+    # Soft link by email (until Phase 4 adds Borrower ↔ User FK)
+    claims = get_jwt() or {}
+    email = (claims.get("email") or "").lower()
+    if email and loan.borrower and (loan.borrower.email or "").lower() == email:
+        return True
+    return False
+
+
 def get_repayment_schedule(loan_id, user_id=None, is_admin=False):
     loan = db.session.get(Loan, loan_id)
     if not loan:
-        return error_response('not_found', "Loan not found", 404)
+        return error_response("not_found", "Loan not found", 404)
 
-    # ⬇️ FIX: cast user_id to int for proper comparison
-    if not is_admin and user_id is not None and loan.borrower_id != int(user_id):
-        return error_response('forbidden', "You do not have access to this loan", 403)
+    if not _user_can_access_loan(loan, user_id, is_admin):
+        return error_response("forbidden", "You do not have access to this loan", 403)
 
     schedule = generate_amortization_schedule(loan)
-    return success_response(data={'schedule': schedule}, message="Repayment schedule generated")
+    return success_response(data={"schedule": schedule}, message="Repayment schedule generated")
 
 
 def get_loan_details(loan_id, user_id=None, is_admin=False):
     loan = db.session.get(Loan, loan_id)
     if not loan:
-        return error_response('not_found', "Loan not found", 404)
+        return error_response("not_found", "Loan not found", 404)
 
-    # ⬇️ FIX: cast user_id to int for proper comparison
-    if not is_admin and user_id is not None and loan.borrower_id != int(user_id):
-        return error_response('forbidden', "You do not have access to this loan", 403)
+    if not _user_can_access_loan(loan, user_id, is_admin):
+        return error_response("forbidden", "You do not have access to this loan", 403)
 
     schedule = generate_amortization_schedule(loan)
     return success_response(
         data={
-            'loan': loan.to_dict(include_payments=True),
-            'amortization_schedule': schedule,
+            "loan": loan.to_dict(include_payments=True),
+            "amortization_schedule": schedule,
         },
         message="Loan details retrieved",
     )
