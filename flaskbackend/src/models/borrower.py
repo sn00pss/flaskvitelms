@@ -18,12 +18,12 @@ class Borrower(BaseModel):
     date_of_birth = db.Column(db.Date, nullable=True)
     email = db.Column(db.String(120), nullable=True, index=True)
     mobile = db.Column(db.String(30), nullable=True, index=True)
-    gender = db.Column(db.String(20), nullable=True)          # male / female / other
-    title = db.Column(db.String(60), nullable=True)           # Mr, Mrs, Ms, Dr...
+    gender = db.Column(db.String(20), nullable=True)
+    title = db.Column(db.String(60), nullable=True)
     description = db.Column(db.Text, nullable=True)
     address = db.Column(db.Text, nullable=True)
 
-    photo_url = db.Column(db.String(255), nullable=True)
+    photo_url = db.Column(db.String(255), nullable=True)  # legacy — superseded by BorrowerFile
 
     is_restricted = db.Column(db.Boolean, nullable=False, default=False)
     restriction_reason = db.Column(db.String(255), nullable=True)
@@ -42,6 +42,10 @@ class Borrower(BaseModel):
     )
     field_values = db.relationship(
         "BorrowerFieldValue", back_populates="borrower",
+        lazy="dynamic", cascade="all, delete-orphan",
+    )
+    files = db.relationship(
+        "BorrowerFile", back_populates="borrower",
         lazy="dynamic", cascade="all, delete-orphan",
     )
     creator = db.relationship("User", foreign_keys=[created_by])
@@ -72,10 +76,26 @@ class Borrower(BaseModel):
             return f"{self.business_name} ({self.individual_name})"
         return self.business_name or self.individual_name or f"Borrower #{self.id}"
 
+    def last_loan_status(self):
+        """Return the status value of the most recent loan, or None."""
+        from src.models.loan import Loan
+        loan = (
+            Loan.query
+            .filter_by(borrower_id=self.id)
+            .order_by(Loan.created_at.desc())
+            .first()
+        )
+        return loan.status.value if loan and loan.status else None
+
     # ---------- Serialization ----------
 
     def to_dict(self, include_loans=False, include_custom_fields=True):
         data = super().to_dict()
+
+        # Compute photo_url from the BorrowerFile table (photo purpose)
+        has_photo = self.files.filter_by(purpose="photo").first() is not None
+        photo_url = f"/api/borrowers/{self.id}/photo" if has_photo else None
+
         data.update({
             "borrower_number": self.borrower_number,
             "first_name": self.first_name,
@@ -90,7 +110,7 @@ class Borrower(BaseModel):
             "title": self.title,
             "description": self.description,
             "address": self.address,
-            "photo_url": self.photo_url,
+            "photo_url": photo_url,
             "is_restricted": self.is_restricted,
             "restriction_reason": self.restriction_reason,
             "is_active": self.is_active,
@@ -98,8 +118,8 @@ class Borrower(BaseModel):
         })
 
         if include_custom_fields:
-            from src.services.borrower_field_service import get_borrower_field_values_map
             try:
+                from src.services.borrower_field_service import get_borrower_field_values_map
                 data["custom_fields"] = get_borrower_field_values_map(self.id)
             except Exception:
                 data["custom_fields"] = {}
@@ -107,17 +127,6 @@ class Borrower(BaseModel):
         if include_loans:
             data["loans"] = [l.to_dict() for l in self.loans.all()]
         return data
-
-    def last_loan_status(self):
-        """Return the status value of the most recent loan, or None."""
-        from src.models.loan import Loan
-        loan = (
-            Loan.query
-            .filter_by(borrower_id=self.id)
-            .order_by(Loan.created_at.desc())
-            .first()
-        )
-        return loan.status.value if loan and loan.status else None
 
     def __repr__(self):
         return f"<Borrower {self.id} | {self.borrower_number} | {self.display_name}>"

@@ -18,6 +18,13 @@ from src.controllers.borrower_controller import (
     update_field_definition,
     delete_field_definition,
     set_borrower_fields,
+    upload_photo,
+    delete_photo,
+    get_photo,
+    upload_document,
+    list_documents,
+    download_document,
+    delete_document,
 )
 
 borrower_bp = Blueprint("borrower", __name__, url_prefix="/api/borrowers")
@@ -109,9 +116,53 @@ def delete_field_route(field_id):
     return delete_field_definition(field_id)
 
 
-# ---- Borrower custom field values ----
-
 @borrower_bp.route("/<int:borrower_id>/fields", methods=["PUT"], strict_slashes=False)
 @jwt_required()
 def set_borrower_fields_route(borrower_id):
     return set_borrower_fields(borrower_id)
+
+
+# ---- Photo ----
+
+@borrower_bp.route("/<int:borrower_id>/photo", methods=["POST"], strict_slashes=False)
+@jwt_required()
+def upload_photo_route(borrower_id):
+    return upload_photo(borrower_id)
+
+
+@borrower_bp.route("/<int:borrower_id>/photo", methods=["GET"], strict_slashes=False)
+@jwt_required()
+def get_photo_route(borrower_id):
+    return get_photo(borrower_id)
+
+
+@borrower_bp.route("/<int:borrower_id>/photo", methods=["DELETE"], strict_slashes=False)
+@jwt_required()
+def delete_photo_route(borrower_id):
+    return delete_photo(borrower_id)
+
+
+# ---- Documents ----
+
+@borrower_bp.route("/<int:borrower_id>/files", methods=["GET"], strict_slashes=False)
+@jwt_required()
+def list_documents_route(borrower_id):
+    return list_documents(borrower_id)
+
+
+@borrower_bp.route("/<int:borrower_id>/files", methods=["POST"], strict_slashes=False)
+@jwt_required()
+def upload_document_route(borrower_id):
+    return upload_document(borrower_id)
+
+
+@borrower_bp.route("/<int:borrower_id>/files/<int:file_id>/download", methods=["GET"], strict_slashes=False)
+@jwt_required()
+def download_document_route(borrower_id, file_id):
+    return download_document(borrower_id, file_id)
+
+
+@borrower_bp.route("/<int:borrower_id>/files/<int:file_id>", methods=["DELETE"], strict_slashes=False)
+@jwt_required()
+def delete_document_route(borrower_id, file_id):
+    return delete_document(borrower_id, file_id)

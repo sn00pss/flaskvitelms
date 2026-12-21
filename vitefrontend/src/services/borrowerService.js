@@ -2,6 +2,7 @@
 import api from "./api";
 
 const borrowerService = {
+  // ---- List + search ----
   list: async (filters = {}) => {
     const params = new URLSearchParams();
     Object.entries(filters).forEach(([k, v]) => {
@@ -9,44 +10,6 @@ const borrowerService = {
     });
     if (!params.has("page")) params.append("page", 1);
     if (!params.has("per_page")) params.append("per_page", 20);
-    const res = await api.get(`/borrowers?${params.toString()}`);
-    return res?.data ?? res;
-  },
-
-  // ---- Custom field definitions ----
-
-  listFields: async () => {
-    const res = await api.get("/borrowers/fields");
-    return res?.data?.fields || res?.fields || [];
-  },
-
-  createField: async (payload) => {
-    const res = await api.post("/borrowers/fields", payload);
-    return res?.data?.field || res?.field;
-  },
-
-  updateField: async (fieldId, payload) => {
-    const res = await api.put(`/borrowers/fields/${fieldId}`, payload);
-    return res?.data?.field || res?.field;
-  },
-
-  deleteField: async (fieldId) => {
-    const res = await api.delete(`/borrowers/fields/${fieldId}`);
-    return res?.data ?? res;
-  },
-
-  setBorrowerFields: async (borrowerId, values) => {
-    const res = await api.put(`/borrowers/${borrowerId}/fields`, { values });
-    return res?.data?.borrower || res?.borrower;
-  },
-
-  // ---- Advanced search ----
-
-  listAdvanced: async (filters = {}) => {
-    const params = new URLSearchParams();
-    Object.entries(filters).forEach(([k, v]) => {
-      if (v !== undefined && v !== null && v !== "") params.append(k, v);
-    });
     const res = await api.get(`/borrowers?${params.toString()}`);
     return res?.data ?? res;
   },
@@ -88,6 +51,66 @@ const borrowerService = {
 
   deleteNote: async (id, noteId) => {
     const res = await api.delete(`/borrowers/${id}/notes/${noteId}`);
+    return res?.data ?? res;
+  },
+
+  // ---- Custom field definitions ----
+  listFields: async () => {
+    const res = await api.get("/borrowers/fields");
+    return res?.data?.fields || res?.fields || [];
+  },
+
+  createField: async (payload) => {
+    const res = await api.post("/borrowers/fields", payload);
+    return res?.data?.field || res?.field;
+  },
+
+  updateField: async (fieldId, payload) => {
+    const res = await api.put(`/borrowers/fields/${fieldId}`, payload);
+    return res?.data?.field || res?.field;
+  },
+
+  deleteField: async (fieldId) => {
+    const res = await api.delete(`/borrowers/fields/${fieldId}`);
+    return res?.data ?? res;
+  },
+
+  setBorrowerFields: async (borrowerId, values) => {
+    const res = await api.put(`/borrowers/${borrowerId}/fields`, { values });
+    return res?.data?.borrower || res?.borrower;
+  },
+
+  // ---- Photo + file uploads (multipart) ----
+  uploadPhoto: async (borrowerId, file) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await api.post(`/borrowers/${borrowerId}/photo`, fd, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return res?.data?.borrower || res?.borrower;
+  },
+
+  deletePhoto: async (borrowerId) => {
+    const res = await api.delete(`/borrowers/${borrowerId}/photo`);
+    return res?.data?.borrower || res?.borrower;
+  },
+
+  uploadDocument: async (borrowerId, file) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await api.post(`/borrowers/${borrowerId}/files`, fd, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return res?.data?.file || res?.file;
+  },
+
+  listDocuments: async (borrowerId) => {
+    const res = await api.get(`/borrowers/${borrowerId}/files`);
+    return res?.data?.files || res?.files || [];
+  },
+
+  deleteDocument: async (borrowerId, fileId) => {
+    const res = await api.delete(`/borrowers/${borrowerId}/files/${fileId}`);
     return res?.data ?? res;
   },
 };

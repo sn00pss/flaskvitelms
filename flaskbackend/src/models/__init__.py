@@ -1,3 +1,4 @@
+# C:\Users\frban\Documents\SIX3ZERO-LMS\flaskbackend\src\models\__init__.py
 from .base import BaseModel
 from .user import User
 from .loan import Loan
@@ -10,6 +11,7 @@ from .borrower import Borrower
 from .borrower_note import BorrowerNote
 from .number_sequence import NumberSequence
 from .borrower_field import BorrowerFieldDefinition, BorrowerFieldValue
+from .borrower_file import BorrowerFile
 from src.enums import *
 
 __all__ = [
@@ -17,5 +19,6 @@ __all__ = [
     "Loan", "Payment", "Transaction", "AuditLog",
     "Borrower", "BorrowerNote", "NumberSequence",
     "BorrowerFieldDefinition", "BorrowerFieldValue",
+    "BorrowerFile",
     "UserRole", "LoanStatus", "PaymentStatus", "NotificationStatus", "TransactionType",
 ]

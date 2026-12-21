@@ -1,16 +1,20 @@
 # C:\Users\frban\Documents\SIX3ZERO-LMS\flaskbackend\src\controllers\borrower_controller.py
-from flask import request
+from flask import request, send_file
 from flask_jwt_extended import get_jwt, get_jwt_identity
 from datetime import datetime
+import os
+import json
 
 from src.extensions import db
 from src.models.borrower import Borrower
 from src.models.borrower_note import BorrowerNote
+from src.models.borrower_file import BorrowerFile
 from src.models.borrower_field import BorrowerFieldDefinition, BorrowerFieldValue
 from src.utils.response import success_response, error_response
 from src.services.audit_service import log_action
-from src.services import borrower_service, borrower_field_service
-import json
+from src.services import borrower_service
+from src.services import borrower_field_service
+from src.services import borrower_file_service
 
 ALLOWED_EDIT_ROLES = {"admin", "staff"}
 
@@ -39,7 +43,7 @@ def _parse_date(value):
 
 
 def list_borrowers():
-    """GET /api/borrowers?q=&page=&per_page=&last_loan_status=&restricted=&active=&created_from=&created_to=&has_loans=&custom_<key>="""
+    """GET /api/borrowers with advanced filters."""
     if not _can_edit():
         return error_response("forbidden", "Admin or staff access required", 403)
 
@@ -62,21 +66,12 @@ def list_borrowers():
         if arg_key.startswith("custom_"):
             custom_filters[arg_key[len("custom_"):]] = request.args.get(arg_key)
 
-    try:
-        pagination = borrower_service.search_borrowers_advanced(
-            q=q,
-            page=page,
-            per_page=per_page,
-            last_loan_status=last_loan_status,
-            restricted=restricted,
-            active=active,
-            created_from=created_from,
-            created_to=created_to,
-            has_loans=has_loans,
-            custom_filters=custom_filters,
-        )
-    except ValueError as e:
-        return error_response("invalid_input", str(e), 400)
+    pagination = borrower_service.search_borrowers_advanced(
+        q=q, page=page, per_page=per_page,
+        last_loan_status=last_loan_status, restricted=restricted, active=active,
+        created_from=created_from, created_to=created_to, has_loans=has_loans,
+        custom_filters=custom_filters,
+    )
 
     items = []
     for b in pagination.items:
@@ -89,192 +84,29 @@ def list_borrowers():
     return success_response({
         "borrowers": items,
         "pagination": {
-            "total": pagination.total,
-            "pages": pagination.pages,
-            "current_page": pagination.page,
-            "per_page": pagination.per_page,
+            "total": pagination.total, "pages": pagination.pages,
+            "current_page": pagination.page, "per_page": pagination.per_page,
         },
     })
 
 
-# ============================================================
-# CUSTOM FIELDS - definitions CRUD + value setting
-# ============================================================
-
-def list_field_definitions():
-    """GET /api/borrowers/fields"""
-    if not _can_edit():
-        return error_response("forbidden", "Admin or staff access required", 403)
-    defs = borrower_field_service.list_definitions(include_inactive=True)
-    return success_response({"fields": [d.to_dict() for d in defs]})
-
-
-def create_field_definition():
-    """POST /api/borrowers/fields"""
-    if not _is_admin():
-        return error_response("forbidden", "Admin access required", 403)
-
-    data = request.get_json() or {}
-    key = (data.get("key") or "").strip().lower()
-    label = (data.get("label") or "").strip()
-    field_type = (data.get("field_type") or "text").strip().lower()
-
-    if not key:
-        return error_response("invalid_input", "Key is required", 400)
-    if BorrowerFieldDefinition.query.filter_by(key=key).first():
-        return error_response("conflict", f"Field with key '{key}' already exists", 409)
-
-    options = data.get("options")
-    options_str = json.dumps(options) if options else None
-
-    try:
-        defn = BorrowerFieldDefinition(
-            label=label,
-            key=key,
-            field_type=field_type,
-            required=bool(data.get("required", False)),
-            options=options_str,
-            order=int(data.get("order", 0)),
-            is_active=bool(data.get("is_active", True)),
-            placeholder=data.get("placeholder") or None,
-        )
-        defn.validate()
-        db.session.add(defn)
-        db.session.commit()
-    except ValueError as e:
-        db.session.rollback()
-        return error_response("invalid_input", str(e), 400)
-    except Exception as e:
-        db.session.rollback()
-        return error_response("server_error", f"Failed to create field: {e}", 500)
-
-    log_action(
-        user_id=get_jwt_identity(),
-        action="borrower_field_created",
-        details={"field_id": defn.id, "key": defn.key, "label": defn.label},
-    )
-
-    return success_response({"field": defn.to_dict()}, "Field created", status=201)
-
-
-def update_field_definition(field_id):
-    """PUT /api/borrowers/fields/<id>"""
-    if not _is_admin():
-        return error_response("forbidden", "Admin access required", 403)
-
-    defn = db.session.get(BorrowerFieldDefinition, field_id)
-    if not defn:
-        return error_response("not_found", "Field not found", 404)
-
-    data = request.get_json() or {}
-
-    if "label" in data:
-        defn.label = (data["label"] or "").strip()
-    if "field_type" in data:
-        defn.field_type = (data["field_type"] or "text").strip().lower()
-    if "required" in data:
-        defn.required = bool(data["required"])
-    if "options" in data:
-        defn.options = json.dumps(data["options"]) if data["options"] else None
-    if "order" in data:
-        defn.order = int(data["order"])
-    if "is_active" in data:
-        defn.is_active = bool(data["is_active"])
-    if "placeholder" in data:
-        defn.placeholder = data["placeholder"] or None
-
-    try:
-        defn.validate()
-        db.session.commit()
-    except ValueError as e:
-        db.session.rollback()
-        return error_response("invalid_input", str(e), 400)
-
-    log_action(
-        user_id=get_jwt_identity(),
-        action="borrower_field_updated",
-        details={"field_id": defn.id, "key": defn.key},
-    )
-
-    return success_response({"field": defn.to_dict()}, "Field updated")
-
-
-def delete_field_definition(field_id):
-    """DELETE /api/borrowers/fields/<id>"""
-    if not _is_admin():
-        return error_response("forbidden", "Admin access required", 403)
-
-    defn = db.session.get(BorrowerFieldDefinition, field_id)
-    if not defn:
-        return error_response("not_found", "Field not found", 404)
-
-    key = defn.key
-    db.session.delete(defn)
-    db.session.commit()
-
-    log_action(
-        user_id=get_jwt_identity(),
-        action="borrower_field_deleted",
-        details={"field_id": field_id, "key": key},
-    )
-
-    return success_response({}, "Field deleted")
-
-
-def set_borrower_fields(borrower_id):
-    """PUT /api/borrowers/<id>/fields - body: {values: {key: value}}"""
-    if not _can_edit():
-        return error_response("forbidden", "Admin or staff access required", 403)
-
-    borrower = db.session.get(Borrower, borrower_id)
-    if not borrower:
-        return error_response("not_found", "Borrower not found", 404)
-
-    data = request.get_json() or {}
-    values = data.get("values") or {}
-    if not isinstance(values, dict):
-        return error_response("invalid_input", "values must be an object of key/value pairs", 400)
-
-    try:
-        borrower_field_service.set_borrower_field_values(borrower_id, values)
-    except Exception as e:
-        db.session.rollback()
-        return error_response("server_error", f"Failed to set fields: {e}", 500)
-
-    log_action(
-        user_id=get_jwt_identity(),
-        action="borrower_fields_updated",
-        details={"borrower_id": borrower_id, "keys": list(values.keys())},
-    )
-
-    return success_response({"borrower": borrower.to_dict()}, "Custom fields updated")
-
-
 def preview_number():
-    """GET /api/borrowers/number-preview"""
     if not _can_edit():
         return error_response("forbidden", "Admin or staff access required", 403)
     return success_response({"next_number": borrower_service.preview_next_borrower_number()})
 
 
 def create_borrower():
-    """POST /api/borrowers"""
     if not _can_edit():
         return error_response("forbidden", "Admin or staff access required", 403)
 
     data = request.get_json() or {}
-
-    # Minimum requirement: first/last name OR business name
     first_name = (data.get("first_name") or "").strip() or None
     last_name = (data.get("last_name") or "").strip() or None
     business_name = (data.get("business_name") or "").strip() or None
 
     if not (first_name or last_name or business_name):
-        return error_response(
-            "invalid_input",
-            "At least first name, last name, or business name is required",
-            400,
-        )
+        return error_response("invalid_input", "At least first name, last name, or business name is required", 400)
 
     try:
         dob = _parse_date(data.get("date_of_birth"))
@@ -284,9 +116,7 @@ def create_borrower():
     try:
         borrower = Borrower(
             borrower_number=borrower_service.generate_borrower_number(),
-            first_name=first_name,
-            last_name=last_name,
-            business_name=business_name,
+            first_name=first_name, last_name=last_name, business_name=business_name,
             date_of_birth=dob,
             email=(data.get("email") or "").strip() or None,
             mobile=(data.get("mobile") or "").strip() or None,
@@ -306,7 +136,6 @@ def create_borrower():
         db.session.rollback()
         return error_response("server_error", f"Failed to create borrower: {e}", 500)
 
-    # Apply custom field values if provided
     custom_fields = data.get("custom_fields")
     if custom_fields and isinstance(custom_fields, dict):
         try:
@@ -315,24 +144,15 @@ def create_borrower():
             pass
 
     log_action(
-        user_id=get_jwt_identity(),
-        action="borrower_created",
-        details={
-            "borrower_id": borrower.id,
-            "borrower_number": borrower.borrower_number,
-            "display_name": borrower.display_name,
-        },
+        user_id=get_jwt_identity(), action="borrower_created",
+        details={"borrower_id": borrower.id, "borrower_number": borrower.borrower_number,
+                 "display_name": borrower.display_name},
     )
 
-    return success_response(
-        data={"borrower": borrower.to_dict()},
-        message="Borrower created successfully",
-        status=201,
-    )
+    return success_response({"borrower": borrower.to_dict()}, "Borrower created successfully", status=201)
 
 
 def get_borrower(borrower_id):
-    """GET /api/borrowers/<id>"""
     if not _can_edit():
         return error_response("forbidden", "Admin or staff access required", 403)
 
@@ -344,11 +164,14 @@ def get_borrower(borrower_id):
     notes = borrower.notes.order_by(BorrowerNote.created_at.desc()).all()
     data["notes"] = [n.to_dict() for n in notes]
 
+    # Include document list (photo is already surfaced via photo_url)
+    docs = borrower_file_service.list_documents(borrower_id)
+    data["files"] = [f.to_dict() for f in docs]
+
     return success_response({"borrower": data})
 
 
 def update_borrower(borrower_id):
-    """PUT /api/borrowers/<id>"""
     if not _can_edit():
         return error_response("forbidden", "Admin or staff access required", 403)
 
@@ -358,29 +181,20 @@ def update_borrower(borrower_id):
 
     data = request.get_json() or {}
 
-    if "first_name" in data:
-        borrower.first_name = (data["first_name"] or "").strip() or None
-    if "last_name" in data:
-        borrower.last_name = (data["last_name"] or "").strip() or None
-    if "business_name" in data:
-        borrower.business_name = (data["business_name"] or "").strip() or None
+    if "first_name" in data: borrower.first_name = (data["first_name"] or "").strip() or None
+    if "last_name" in data: borrower.last_name = (data["last_name"] or "").strip() or None
+    if "business_name" in data: borrower.business_name = (data["business_name"] or "").strip() or None
     if "date_of_birth" in data:
         try:
             borrower.date_of_birth = _parse_date(data["date_of_birth"])
         except ValueError as e:
             return error_response("invalid_input", str(e), 400)
-    if "email" in data:
-        borrower.email = (data["email"] or "").strip() or None
-    if "mobile" in data:
-        borrower.mobile = (data["mobile"] or "").strip() or None
-    if "gender" in data:
-        borrower.gender = (data["gender"] or "").strip() or None
-    if "title" in data:
-        borrower.title = (data["title"] or "").strip() or None
-    if "description" in data:
-        borrower.description = data["description"] or None
-    if "address" in data:
-        borrower.address = data["address"] or None
+    if "email" in data: borrower.email = (data["email"] or "").strip() or None
+    if "mobile" in data: borrower.mobile = (data["mobile"] or "").strip() or None
+    if "gender" in data: borrower.gender = (data["gender"] or "").strip() or None
+    if "title" in data: borrower.title = (data["title"] or "").strip() or None
+    if "description" in data: borrower.description = data["description"] or None
+    if "address" in data: borrower.address = data["address"] or None
 
     try:
         borrower.validate()
@@ -400,19 +214,14 @@ def update_borrower(borrower_id):
             pass
 
     log_action(
-        user_id=get_jwt_identity(),
-        action="borrower_updated",
+        user_id=get_jwt_identity(), action="borrower_updated",
         details={"borrower_id": borrower.id, "borrower_number": borrower.borrower_number},
     )
 
-    return success_response(
-        data={"borrower": borrower.to_dict()},
-        message="Borrower updated successfully",
-    )
+    return success_response({"borrower": borrower.to_dict()}, "Borrower updated successfully")
 
 
 def set_restriction(borrower_id):
-    """POST /api/borrowers/<id>/restrict  body: {restricted: bool, reason: str?}"""
     if not _can_edit():
         return error_response("forbidden", "Admin or staff access required", 403)
 
@@ -434,14 +243,10 @@ def set_restriction(borrower_id):
         details={"borrower_id": borrower.id, "reason": borrower.restriction_reason},
     )
 
-    return success_response(
-        data={"borrower": borrower.to_dict()},
-        message="Borrower restriction updated",
-    )
+    return success_response({"borrower": borrower.to_dict()}, "Borrower restriction updated")
 
 
 def set_active(borrower_id):
-    """POST /api/borrowers/<id>/activate  body: {active: bool}"""
     if not _can_edit():
         return error_response("forbidden", "Admin or staff access required", 403)
 
@@ -459,14 +264,10 @@ def set_active(borrower_id):
         details={"borrower_id": borrower.id},
     )
 
-    return success_response(
-        data={"borrower": borrower.to_dict()},
-        message="Borrower status updated",
-    )
+    return success_response({"borrower": borrower.to_dict()}, "Borrower status updated")
 
 
 def delete_borrower(borrower_id):
-    """Soft-delete — sets is_active=False. Never hard-deletes (preserves loan history)."""
     if not _can_edit():
         return error_response("forbidden", "Admin or staff access required", 403)
 
@@ -478,8 +279,7 @@ def delete_borrower(borrower_id):
     db.session.commit()
 
     log_action(
-        user_id=get_jwt_identity(),
-        action="borrower_deleted",
+        user_id=get_jwt_identity(), action="borrower_deleted",
         details={"borrower_id": borrower.id, "borrower_number": borrower.borrower_number},
     )
 
@@ -487,7 +287,6 @@ def delete_borrower(borrower_id):
 
 
 def add_note(borrower_id):
-    """POST /api/borrowers/<id>/notes  body: {text}"""
     if not _can_edit():
         return error_response("forbidden", "Admin or staff access required", 403)
 
@@ -500,11 +299,7 @@ def add_note(borrower_id):
     if not text:
         return error_response("invalid_input", "Note text is required", 400)
 
-    note = BorrowerNote(
-        borrower_id=borrower.id,
-        author_id=int(get_jwt_identity()),
-        text=text,
-    )
+    note = BorrowerNote(borrower_id=borrower.id, author_id=int(get_jwt_identity()), text=text)
     db.session.add(note)
     db.session.commit()
 
@@ -512,7 +307,6 @@ def add_note(borrower_id):
 
 
 def delete_note(borrower_id, note_id):
-    """DELETE /api/borrowers/<id>/notes/<note_id>"""
     if not _is_admin():
         return error_response("forbidden", "Admin access required", 403)
 
@@ -523,3 +317,297 @@ def delete_note(borrower_id, note_id):
     db.session.delete(note)
     db.session.commit()
     return success_response({}, "Note deleted")
+
+
+# ============================================================
+# CUSTOM FIELDS — definitions CRUD + value setting
+# ============================================================
+
+def list_field_definitions():
+    if not _can_edit():
+        return error_response("forbidden", "Admin or staff access required", 403)
+    defs = borrower_field_service.list_definitions(include_inactive=True)
+    return success_response({"fields": [d.to_dict() for d in defs]})
+
+
+def create_field_definition():
+    if not _is_admin():
+        return error_response("forbidden", "Admin access required", 403)
+
+    data = request.get_json() or {}
+    key = (data.get("key") or "").strip().lower()
+    label = (data.get("label") or "").strip()
+    field_type = (data.get("field_type") or "text").strip().lower()
+
+    if not key:
+        return error_response("invalid_input", "Key is required", 400)
+    if BorrowerFieldDefinition.query.filter_by(key=key).first():
+        return error_response("conflict", f"Field with key '{key}' already exists", 409)
+
+    options = data.get("options")
+    options_str = json.dumps(options) if options else None
+
+    try:
+        defn = BorrowerFieldDefinition(
+            label=label, key=key, field_type=field_type,
+            required=bool(data.get("required", False)),
+            options=options_str,
+            order=int(data.get("order", 0)),
+            is_active=bool(data.get("is_active", True)),
+            placeholder=data.get("placeholder") or None,
+        )
+        defn.validate()
+        db.session.add(defn)
+        db.session.commit()
+    except ValueError as e:
+        db.session.rollback()
+        return error_response("invalid_input", str(e), 400)
+    except Exception as e:
+        db.session.rollback()
+        return error_response("server_error", f"Failed to create field: {e}", 500)
+
+    log_action(
+        user_id=get_jwt_identity(), action="borrower_field_created",
+        details={"field_id": defn.id, "key": defn.key, "label": defn.label},
+    )
+
+    return success_response({"field": defn.to_dict()}, "Field created", status=201)
+
+
+def update_field_definition(field_id):
+    if not _is_admin():
+        return error_response("forbidden", "Admin access required", 403)
+
+    defn = db.session.get(BorrowerFieldDefinition, field_id)
+    if not defn:
+        return error_response("not_found", "Field not found", 404)
+
+    data = request.get_json() or {}
+    if "label" in data: defn.label = (data["label"] or "").strip()
+    if "field_type" in data: defn.field_type = (data["field_type"] or "text").strip().lower()
+    if "required" in data: defn.required = bool(data["required"])
+    if "options" in data: defn.options = json.dumps(data["options"]) if data["options"] else None
+    if "order" in data: defn.order = int(data["order"])
+    if "is_active" in data: defn.is_active = bool(data["is_active"])
+    if "placeholder" in data: defn.placeholder = data["placeholder"] or None
+
+    try:
+        defn.validate()
+        db.session.commit()
+    except ValueError as e:
+        db.session.rollback()
+        return error_response("invalid_input", str(e), 400)
+
+    log_action(
+        user_id=get_jwt_identity(), action="borrower_field_updated",
+        details={"field_id": defn.id, "key": defn.key},
+    )
+
+    return success_response({"field": defn.to_dict()}, "Field updated")
+
+
+def delete_field_definition(field_id):
+    if not _is_admin():
+        return error_response("forbidden", "Admin access required", 403)
+
+    defn = db.session.get(BorrowerFieldDefinition, field_id)
+    if not defn:
+        return error_response("not_found", "Field not found", 404)
+
+    key = defn.key
+    db.session.delete(defn)
+    db.session.commit()
+
+    log_action(
+        user_id=get_jwt_identity(), action="borrower_field_deleted",
+        details={"field_id": field_id, "key": key},
+    )
+
+    return success_response({}, "Field deleted")
+
+
+def set_borrower_fields(borrower_id):
+    if not _can_edit():
+        return error_response("forbidden", "Admin or staff access required", 403)
+
+    borrower = db.session.get(Borrower, borrower_id)
+    if not borrower:
+        return error_response("not_found", "Borrower not found", 404)
+
+    data = request.get_json() or {}
+    values = data.get("values") or {}
+    if not isinstance(values, dict):
+        return error_response("invalid_input", "values must be an object of key/value pairs", 400)
+
+    try:
+        borrower_field_service.set_borrower_field_values(borrower_id, values)
+    except Exception as e:
+        db.session.rollback()
+        return error_response("server_error", f"Failed to set fields: {e}", 500)
+
+    log_action(
+        user_id=get_jwt_identity(), action="borrower_fields_updated",
+        details={"borrower_id": borrower_id, "keys": list(values.keys())},
+    )
+
+    return success_response({"borrower": borrower.to_dict()}, "Custom fields updated")
+
+
+# ============================================================
+# FILES — photo + documents
+# ============================================================
+
+def upload_photo(borrower_id):
+    """POST /api/borrowers/<id>/photo (multipart/form-data with `file` field)"""
+    if not _can_edit():
+        return error_response("forbidden", "Admin or staff access required", 403)
+
+    borrower = db.session.get(Borrower, borrower_id)
+    if not borrower:
+        return error_response("not_found", "Borrower not found", 404)
+
+    if "file" not in request.files:
+        return error_response("invalid_input", "Missing 'file' field", 400)
+
+    file_storage = request.files["file"]
+    record, err = borrower_file_service.save_file(
+        borrower_id=borrower_id,
+        file_storage=file_storage,
+        purpose="photo",
+        uploaded_by=int(get_jwt_identity()) if get_jwt_identity() else None,
+    )
+    if err:
+        return error_response("invalid_input", err, 400)
+
+    log_action(
+        user_id=get_jwt_identity(), action="borrower_photo_uploaded",
+        details={"borrower_id": borrower_id, "file_id": record.id, "filename": record.filename},
+    )
+
+    return success_response(
+        {"borrower": borrower.to_dict(), "file": record.to_dict()},
+        "Photo uploaded",
+        status=201,
+    )
+
+
+def delete_photo(borrower_id):
+    if not _can_edit():
+        return error_response("forbidden", "Admin or staff access required", 403)
+
+    borrower = db.session.get(Borrower, borrower_id)
+    if not borrower:
+        return error_response("not_found", "Borrower not found", 404)
+
+    record = borrower_file_service.get_photo(borrower_id)
+    if not record:
+        return error_response("not_found", "No photo to delete", 404)
+
+    borrower_file_service.delete_file(borrower_id, record.id)
+
+    log_action(
+        user_id=get_jwt_identity(), action="borrower_photo_deleted",
+        details={"borrower_id": borrower_id, "file_id": record.id},
+    )
+
+    return success_response({"borrower": borrower.to_dict()}, "Photo removed")
+
+
+def get_photo(borrower_id):
+    """GET /api/borrowers/<id>/photo — serve the image inline"""
+    borrower = db.session.get(Borrower, borrower_id)
+    if not borrower:
+        return error_response("not_found", "Borrower not found", 404)
+
+    # Allow admin/staff OR the borrower's own user (matched by email soft-link)
+    if not _can_edit():
+        claims = _claims()
+        user_email = (claims.get("email") or "").lower()
+        if not (borrower.email and borrower.email.lower() == user_email):
+            return error_response("forbidden", "Not allowed", 403)
+
+    record = borrower_file_service.get_photo(borrower_id)
+    if not record:
+        return error_response("not_found", "No photo", 404)
+
+    path = borrower_file_service.get_photo_path(record)
+    if not os.path.exists(path):
+        return error_response("not_found", "Photo file missing", 404)
+
+    return send_file(path, mimetype=record.mime_type, as_attachment=False)
+
+
+def upload_document(borrower_id):
+    if not _can_edit():
+        return error_response("forbidden", "Admin or staff access required", 403)
+
+    borrower = db.session.get(Borrower, borrower_id)
+    if not borrower:
+        return error_response("not_found", "Borrower not found", 404)
+
+    if "file" not in request.files:
+        return error_response("invalid_input", "Missing 'file' field", 400)
+
+    file_storage = request.files["file"]
+    record, err = borrower_file_service.save_file(
+        borrower_id=borrower_id,
+        file_storage=file_storage,
+        purpose="document",
+        uploaded_by=int(get_jwt_identity()) if get_jwt_identity() else None,
+    )
+    if err:
+        return error_response("invalid_input", err, 400)
+
+    log_action(
+        user_id=get_jwt_identity(), action="borrower_file_uploaded",
+        details={"borrower_id": borrower_id, "file_id": record.id, "filename": record.filename},
+    )
+
+    return success_response({"file": record.to_dict()}, "File uploaded", status=201)
+
+
+def list_documents(borrower_id):
+    if not _can_edit():
+        return error_response("forbidden", "Admin or staff access required", 403)
+
+    borrower = db.session.get(Borrower, borrower_id)
+    if not borrower:
+        return error_response("not_found", "Borrower not found", 404)
+
+    files = borrower_file_service.list_documents(borrower_id)
+    return success_response({"files": [f.to_dict() for f in files]})
+
+
+def download_document(borrower_id, file_id):
+    if not _can_edit():
+        return error_response("forbidden", "Admin or staff access required", 403)
+
+    record = BorrowerFile.query.filter_by(id=file_id, borrower_id=borrower_id).first()
+    if not record:
+        return error_response("not_found", "File not found", 404)
+
+    path = borrower_file_service.get_photo_path(record)
+    if not os.path.exists(path):
+        return error_response("not_found", "File missing on disk", 404)
+
+    return send_file(
+        path, mimetype=record.mime_type, as_attachment=True, download_name=record.filename,
+    )
+
+
+def delete_document(borrower_id, file_id):
+    if not _can_edit():
+        return error_response("forbidden", "Admin or staff access required", 403)
+
+    record = BorrowerFile.query.filter_by(id=file_id, borrower_id=borrower_id).first()
+    if not record:
+        return error_response("not_found", "File not found", 404)
+
+    borrower_file_service.delete_file(borrower_id, file_id)
+
+    log_action(
+        user_id=get_jwt_identity(), action="borrower_file_deleted",
+        details={"borrower_id": borrower_id, "file_id": file_id, "filename": record.filename},
+    )
+
+    return success_response({}, "File deleted")

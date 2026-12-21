@@ -10,6 +10,7 @@
     "colorama",
     "datefmt",
     "dateutil",
+    "defn",
     "dotenv",
     "flaskbackend",
     "FONTNAME",
@@ -24,6 +25,7 @@
     "levelname",
     "loanstatus",
     "mdurl",
+    "msword",
     "noopener",
     "noreferrer",
     "notmatch",
@@ -63,6 +65,7 @@
     "Vite",
     "vitefrontend",
     "Werkzeug",
+    "wordprocessingml",
     "WSGI"
   ]
 }
