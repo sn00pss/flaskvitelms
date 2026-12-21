@@ -6,9 +6,11 @@ from datetime import datetime
 from src.extensions import db
 from src.models.borrower import Borrower
 from src.models.borrower_note import BorrowerNote
+from src.models.borrower_field import BorrowerFieldDefinition, BorrowerFieldValue
 from src.utils.response import success_response, error_response
 from src.services.audit_service import log_action
-from src.services import borrower_service
+from src.services import borrower_service, borrower_field_service
+import json
 
 ALLOWED_EDIT_ROLES = {"admin", "staff"}
 
@@ -37,18 +39,44 @@ def _parse_date(value):
 
 
 def list_borrowers():
-    """GET /api/borrowers?q=&page=&per_page="""
+    """GET /api/borrowers?q=&page=&per_page=&last_loan_status=&restricted=&active=&created_from=&created_to=&has_loans=&custom_<key>="""
     if not _can_edit():
         return error_response("forbidden", "Admin or staff access required", 403)
 
-    q = request.args.get("q", "")
+    q = request.args.get("q", "").strip()
+    last_loan_status = request.args.get("last_loan_status")
+    restricted = request.args.get("restricted")
+    active = request.args.get("active")
+    created_from = request.args.get("created_from")
+    created_to = request.args.get("created_to")
+    has_loans = request.args.get("has_loans")
+
     try:
         page = int(request.args.get("page", 1))
         per_page = int(request.args.get("per_page", 20))
     except ValueError:
         return error_response("invalid_input", "page and per_page must be integers", 400)
 
-    pagination = borrower_service.search_borrowers(q, page=page, per_page=per_page)
+    custom_filters = {}
+    for arg_key in request.args:
+        if arg_key.startswith("custom_"):
+            custom_filters[arg_key[len("custom_"):]] = request.args.get(arg_key)
+
+    try:
+        pagination = borrower_service.search_borrowers_advanced(
+            q=q,
+            page=page,
+            per_page=per_page,
+            last_loan_status=last_loan_status,
+            restricted=restricted,
+            active=active,
+            created_from=created_from,
+            created_to=created_to,
+            has_loans=has_loans,
+            custom_filters=custom_filters,
+        )
+    except ValueError as e:
+        return error_response("invalid_input", str(e), 400)
 
     items = []
     for b in pagination.items:
@@ -67,6 +95,159 @@ def list_borrowers():
             "per_page": pagination.per_page,
         },
     })
+
+
+# ============================================================
+# CUSTOM FIELDS - definitions CRUD + value setting
+# ============================================================
+
+def list_field_definitions():
+    """GET /api/borrowers/fields"""
+    if not _can_edit():
+        return error_response("forbidden", "Admin or staff access required", 403)
+    defs = borrower_field_service.list_definitions(include_inactive=True)
+    return success_response({"fields": [d.to_dict() for d in defs]})
+
+
+def create_field_definition():
+    """POST /api/borrowers/fields"""
+    if not _is_admin():
+        return error_response("forbidden", "Admin access required", 403)
+
+    data = request.get_json() or {}
+    key = (data.get("key") or "").strip().lower()
+    label = (data.get("label") or "").strip()
+    field_type = (data.get("field_type") or "text").strip().lower()
+
+    if not key:
+        return error_response("invalid_input", "Key is required", 400)
+    if BorrowerFieldDefinition.query.filter_by(key=key).first():
+        return error_response("conflict", f"Field with key '{key}' already exists", 409)
+
+    options = data.get("options")
+    options_str = json.dumps(options) if options else None
+
+    try:
+        defn = BorrowerFieldDefinition(
+            label=label,
+            key=key,
+            field_type=field_type,
+            required=bool(data.get("required", False)),
+            options=options_str,
+            order=int(data.get("order", 0)),
+            is_active=bool(data.get("is_active", True)),
+            placeholder=data.get("placeholder") or None,
+        )
+        defn.validate()
+        db.session.add(defn)
+        db.session.commit()
+    except ValueError as e:
+        db.session.rollback()
+        return error_response("invalid_input", str(e), 400)
+    except Exception as e:
+        db.session.rollback()
+        return error_response("server_error", f"Failed to create field: {e}", 500)
+
+    log_action(
+        user_id=get_jwt_identity(),
+        action="borrower_field_created",
+        details={"field_id": defn.id, "key": defn.key, "label": defn.label},
+    )
+
+    return success_response({"field": defn.to_dict()}, "Field created", status=201)
+
+
+def update_field_definition(field_id):
+    """PUT /api/borrowers/fields/<id>"""
+    if not _is_admin():
+        return error_response("forbidden", "Admin access required", 403)
+
+    defn = db.session.get(BorrowerFieldDefinition, field_id)
+    if not defn:
+        return error_response("not_found", "Field not found", 404)
+
+    data = request.get_json() or {}
+
+    if "label" in data:
+        defn.label = (data["label"] or "").strip()
+    if "field_type" in data:
+        defn.field_type = (data["field_type"] or "text").strip().lower()
+    if "required" in data:
+        defn.required = bool(data["required"])
+    if "options" in data:
+        defn.options = json.dumps(data["options"]) if data["options"] else None
+    if "order" in data:
+        defn.order = int(data["order"])
+    if "is_active" in data:
+        defn.is_active = bool(data["is_active"])
+    if "placeholder" in data:
+        defn.placeholder = data["placeholder"] or None
+
+    try:
+        defn.validate()
+        db.session.commit()
+    except ValueError as e:
+        db.session.rollback()
+        return error_response("invalid_input", str(e), 400)
+
+    log_action(
+        user_id=get_jwt_identity(),
+        action="borrower_field_updated",
+        details={"field_id": defn.id, "key": defn.key},
+    )
+
+    return success_response({"field": defn.to_dict()}, "Field updated")
+
+
+def delete_field_definition(field_id):
+    """DELETE /api/borrowers/fields/<id>"""
+    if not _is_admin():
+        return error_response("forbidden", "Admin access required", 403)
+
+    defn = db.session.get(BorrowerFieldDefinition, field_id)
+    if not defn:
+        return error_response("not_found", "Field not found", 404)
+
+    key = defn.key
+    db.session.delete(defn)
+    db.session.commit()
+
+    log_action(
+        user_id=get_jwt_identity(),
+        action="borrower_field_deleted",
+        details={"field_id": field_id, "key": key},
+    )
+
+    return success_response({}, "Field deleted")
+
+
+def set_borrower_fields(borrower_id):
+    """PUT /api/borrowers/<id>/fields - body: {values: {key: value}}"""
+    if not _can_edit():
+        return error_response("forbidden", "Admin or staff access required", 403)
+
+    borrower = db.session.get(Borrower, borrower_id)
+    if not borrower:
+        return error_response("not_found", "Borrower not found", 404)
+
+    data = request.get_json() or {}
+    values = data.get("values") or {}
+    if not isinstance(values, dict):
+        return error_response("invalid_input", "values must be an object of key/value pairs", 400)
+
+    try:
+        borrower_field_service.set_borrower_field_values(borrower_id, values)
+    except Exception as e:
+        db.session.rollback()
+        return error_response("server_error", f"Failed to set fields: {e}", 500)
+
+    log_action(
+        user_id=get_jwt_identity(),
+        action="borrower_fields_updated",
+        details={"borrower_id": borrower_id, "keys": list(values.keys())},
+    )
+
+    return success_response({"borrower": borrower.to_dict()}, "Custom fields updated")
 
 
 def preview_number():
@@ -124,6 +305,14 @@ def create_borrower():
     except Exception as e:
         db.session.rollback()
         return error_response("server_error", f"Failed to create borrower: {e}", 500)
+
+    # Apply custom field values if provided
+    custom_fields = data.get("custom_fields")
+    if custom_fields and isinstance(custom_fields, dict):
+        try:
+            borrower_field_service.set_borrower_field_values(borrower.id, custom_fields)
+        except Exception:
+            pass
 
     log_action(
         user_id=get_jwt_identity(),
@@ -202,6 +391,13 @@ def update_borrower(borrower_id):
     except Exception as e:
         db.session.rollback()
         return error_response("server_error", f"Failed to update borrower: {e}", 500)
+
+    custom_fields = data.get("custom_fields")
+    if custom_fields and isinstance(custom_fields, dict):
+        try:
+            borrower_field_service.set_borrower_field_values(borrower.id, custom_fields)
+        except Exception:
+            pass
 
     log_action(
         user_id=get_jwt_identity(),

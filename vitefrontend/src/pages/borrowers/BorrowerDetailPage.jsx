@@ -189,6 +189,16 @@ export default function BorrowerDetailPage() {
               <Field label="Created" value={borrower.created_at ? new Date(borrower.created_at).toLocaleString() : "—"} />
               <Field label="Borrower Number" value={borrower.borrower_number} />
             </div>
+            {borrower.custom_fields && Object.keys(borrower.custom_fields).length > 0 && (
+              <div className="mt-6 border-t pt-4">
+                <h3 className="text-lg font-semibold text-red-700 mb-3">Custom Fields</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {Object.entries(borrower.custom_fields).map(([key, value]) => (
+                    <Field key={key} label={key.replace(/_/g, " ").toUpperCase()} value={value} />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

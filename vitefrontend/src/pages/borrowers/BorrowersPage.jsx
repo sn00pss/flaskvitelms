@@ -9,14 +9,22 @@ export default function BorrowersPage() {
   const [pagination, setPagination] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
+  const [filters, setFilters] = useState({
+    q: "",
+    last_loan_status: "",
+    restricted: "",
+    active: "",
+    created_from: "",
+    created_to: "",
+    has_loans: "",
+  });
 
   const fetchBorrowers = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const res = await borrowerService.list({ q, page, per_page: 20 });
+      const res = await borrowerService.list({ ...filters, page });
       setBorrowers(res.borrowers || []);
       setPagination(res.pagination || {});
     } catch (err) {
@@ -24,7 +32,7 @@ export default function BorrowersPage() {
     } finally {
       setLoading(false);
     }
-  }, [q, page]);
+  }, [filters, page]);
 
   useEffect(() => {
     fetchBorrowers();
@@ -52,24 +60,79 @@ export default function BorrowersPage() {
         <form onSubmit={handleSearch} className="flex gap-2 mb-4">
           <input
             type="text"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
+            value={filters.q}
+            onChange={(e) => setFilters({ ...filters, q: e.target.value })}
             placeholder="Search by name, number, mobile, email, address..."
             className="flex-1 p-2 border border-gray-300 rounded"
           />
           <button type="submit" className="bg-gray-200 hover:bg-gray-300 px-4 py-2 rounded">
             Search
           </button>
-          {q && (
+          {filters.q && (
             <button
               type="button"
-              onClick={() => { setQ(""); setPage(1); }}
+              onClick={() => { setFilters({ ...filters, q: "" }); setPage(1); }}
               className="bg-gray-100 hover:bg-gray-200 px-3 py-2 rounded text-sm"
             >
               Clear
             </button>
           )}
         </form>
+
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4 bg-gray-50 p-4 rounded">
+          <select
+            value={filters.last_loan_status}
+            onChange={(e) => setFilters({ ...filters, last_loan_status: e.target.value })}
+            className="p-2 border rounded"
+          >
+            <option value="">Any loan status</option>
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="active">Active</option>
+            <option value="paid">Paid</option>
+            <option value="rejected">Rejected</option>
+            <option value="defaulted">Defaulted</option>
+            <option value="closed">Closed</option>
+          </select>
+          <select
+            value={filters.restricted}
+            onChange={(e) => setFilters({ ...filters, restricted: e.target.value })}
+            className="p-2 border rounded"
+          >
+            <option value="">Any restriction</option>
+            <option value="true">Restricted only</option>
+            <option value="false">Not restricted</option>
+          </select>
+          <input
+            type="date"
+            value={filters.created_from}
+            onChange={(e) => setFilters({ ...filters, created_from: e.target.value })}
+            placeholder="Created from"
+            className="p-2 border rounded"
+          />
+          <input
+            type="date"
+            value={filters.created_to}
+            onChange={(e) => setFilters({ ...filters, created_to: e.target.value })}
+            placeholder="Created to"
+            className="p-2 border rounded"
+          />
+          <select
+            value={filters.has_loans}
+            onChange={(e) => setFilters({ ...filters, has_loans: e.target.value })}
+            className="p-2 border rounded"
+          >
+            <option value="">With or without loans</option>
+            <option value="true">Has loans</option>
+            <option value="false">No loans yet</option>
+          </select>
+          <button
+            onClick={() => setFilters({ q: "", last_loan_status: "", restricted: "", active: "", created_from: "", created_to: "", has_loans: "" })}
+            className="bg-gray-200 hover:bg-gray-300 px-3 py-2 rounded text-sm"
+          >
+            Clear all filters
+          </button>
+        </div>
 
         {error && (
           <div className="bg-red-50 border border-red-300 text-red-700 px-4 py-2 rounded mb-4 text-sm">

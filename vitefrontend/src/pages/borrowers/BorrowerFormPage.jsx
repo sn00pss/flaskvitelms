@@ -27,6 +27,14 @@ export default function BorrowerFormPage() {
   const [loading, setLoading] = useState(isEdit);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [fieldDefs, setFieldDefs] = useState([]);
+  const [customFields, setCustomFields] = useState({});
+
+  useEffect(() => {
+    borrowerService.listFields().then(list => {
+      setFieldDefs(list.filter(f => f.is_active));
+    }).catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (isEdit) {
@@ -46,6 +54,7 @@ export default function BorrowerFormPage() {
             description: b.description || "",
             address: b.address || "",
           });
+          setCustomFields(b.custom_fields || {});
           setCurrentNumber(b.borrower_number || "");
         } catch (err) {
           setError(err?.message || "Failed to load borrower");
@@ -75,10 +84,10 @@ export default function BorrowerFormPage() {
     setSubmitting(true);
     try {
       if (isEdit) {
-        await borrowerService.update(id, form);
+        await borrowerService.update(id, { ...form, custom_fields: customFields });
         navigate(`/borrowers/${id}`);
       } else {
-        const created = await borrowerService.create(form);
+        const created = await borrowerService.create({ ...form, custom_fields: customFields });
         navigate(`/borrowers/${created.id}`);
       }
     } catch (err) {
@@ -182,6 +191,80 @@ export default function BorrowerFormPage() {
             <label className="block text-sm font-medium mb-1">Description (optional)</label>
             <textarea name="description" value={form.description} onChange={handleChange} rows="3" className="w-full p-2 border rounded" />
           </div>
+
+          {fieldDefs.length > 0 && (
+            <div className="border-t pt-4 mt-4">
+              <h3 className="text-lg font-semibold text-red-700 mb-3">Custom Fields</h3>
+              {fieldDefs.map(f => (
+                <div key={f.id} className="mb-3">
+                  <label className="block text-sm font-medium mb-1">
+                    {f.label} {f.required && <span className="text-red-600">*</span>}
+                  </label>
+                  {f.field_type === "text" && (
+                    <input
+                      type="text"
+                      value={customFields[f.key] || ""}
+                      onChange={(e) => setCustomFields({ ...customFields, [f.key]: e.target.value })}
+                      placeholder={f.placeholder || ""}
+                      className="w-full p-2 border rounded"
+                      required={f.required}
+                    />
+                  )}
+                  {f.field_type === "textarea" && (
+                    <textarea
+                      value={customFields[f.key] || ""}
+                      onChange={(e) => setCustomFields({ ...customFields, [f.key]: e.target.value })}
+                      placeholder={f.placeholder || ""}
+                      rows="3"
+                      className="w-full p-2 border rounded"
+                      required={f.required}
+                    />
+                  )}
+                  {f.field_type === "number" && (
+                    <input
+                      type="number"
+                      value={customFields[f.key] || ""}
+                      onChange={(e) => setCustomFields({ ...customFields, [f.key]: e.target.value })}
+                      className="w-full p-2 border rounded"
+                      required={f.required}
+                    />
+                  )}
+                  {f.field_type === "date" && (
+                    <input
+                      type="date"
+                      value={customFields[f.key] || ""}
+                      onChange={(e) => setCustomFields({ ...customFields, [f.key]: e.target.value })}
+                      className="w-full p-2 border rounded"
+                      required={f.required}
+                    />
+                  )}
+                  {f.field_type === "select" && (
+                    <select
+                      value={customFields[f.key] || ""}
+                      onChange={(e) => setCustomFields({ ...customFields, [f.key]: e.target.value })}
+                      className="w-full p-2 border rounded"
+                      required={f.required}
+                    >
+                      <option value="">— Select —</option>
+                      {(f.options || []).map(opt => (
+                        <option key={opt} value={opt}>{opt}</option>
+                      ))}
+                    </select>
+                  )}
+                  {f.field_type === "boolean" && (
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={customFields[f.key] === "true"}
+                        onChange={(e) => setCustomFields({ ...customFields, [f.key]: e.target.checked ? "true" : "false" })}
+                      />
+                      Yes
+                    </label>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
 
           <div className="flex gap-3 pt-2">
             <Link

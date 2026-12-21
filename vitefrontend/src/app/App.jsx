@@ -23,6 +23,7 @@ const LoanPage = lazy(() => import("../pages/user/LoanPage"));
 const LoanDetailsPage = lazy(() => import("../pages/user/LoanDetailsPage"));
 const AdminPage = lazy(() => import("../pages/admin/AdminPage"));
 const ReportsPage = lazy(() => import("../pages/admin/ReportsPage"));
+const BorrowerFieldsPage = lazy(() => import("../pages/admin/BorrowerFieldsPage"));
 const UnauthorizedPage = lazy(() => import("../pages/auth/UnauthorizedPage"));
 const NotFoundPage = lazy(() => import("../pages/NotFoundPage"));
 const SignupPage = lazy(() => import("../pages/auth/SignupPage"));
@@ -164,6 +165,14 @@ function App() {
                         element={
                           <ProtectedRoute roles={["admin"]}>
                             <ReportsPage />
+                          </ProtectedRoute>
+                        }
+                      />
+                      <Route
+                        path="/admin/borrower-fields"
+                        element={
+                          <ProtectedRoute roles={["admin"]}>
+                            <BorrowerFieldsPage />
                           </ProtectedRoute>
                         }
                       />

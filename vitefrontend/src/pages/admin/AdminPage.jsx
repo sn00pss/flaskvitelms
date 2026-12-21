@@ -214,6 +214,12 @@ function AdminPage() {
               >
                 Open Reports Page →
               </button>
+              <button
+                onClick={() => navigate("/admin/borrower-fields")}
+                className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded font-medium"
+              >
+                Manage Borrower Fields →
+              </button>
             </div>
           </section>
         )}

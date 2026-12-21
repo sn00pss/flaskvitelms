@@ -9,11 +9,13 @@ from .token_blacklist import TokenBlacklist
 from .borrower import Borrower
 from .borrower_note import BorrowerNote
 from .number_sequence import NumberSequence
+from .borrower_field import BorrowerFieldDefinition, BorrowerFieldValue
 from src.enums import *
 
 __all__ = [
     "BaseModel", "User", "TokenBlacklist", "Notification",
     "Loan", "Payment", "Transaction", "AuditLog",
     "Borrower", "BorrowerNote", "NumberSequence",
+    "BorrowerFieldDefinition", "BorrowerFieldValue",
     "UserRole", "LoanStatus", "PaymentStatus", "NotificationStatus", "TransactionType",
 ]

@@ -13,6 +13,11 @@ from src.controllers.borrower_controller import (
     delete_borrower,
     add_note,
     delete_note,
+    list_field_definitions,
+    create_field_definition,
+    update_field_definition,
+    delete_field_definition,
+    set_borrower_fields,
 )
 
 borrower_bp = Blueprint("borrower", __name__, url_prefix="/api/borrowers")
@@ -76,3 +81,37 @@ def add_note_route(borrower_id):
 @jwt_required()
 def delete_note_route(borrower_id, note_id):
     return delete_note(borrower_id, note_id)
+
+
+# ---- Custom field definitions ----
+
+@borrower_bp.route("/fields", methods=["GET"], strict_slashes=False)
+@jwt_required()
+def list_fields_route():
+    return list_field_definitions()
+
+
+@borrower_bp.route("/fields", methods=["POST"], strict_slashes=False)
+@jwt_required()
+def create_field_route():
+    return create_field_definition()
+
+
+@borrower_bp.route("/fields/<int:field_id>", methods=["PUT"], strict_slashes=False)
+@jwt_required()
+def update_field_route(field_id):
+    return update_field_definition(field_id)
+
+
+@borrower_bp.route("/fields/<int:field_id>", methods=["DELETE"], strict_slashes=False)
+@jwt_required()
+def delete_field_route(field_id):
+    return delete_field_definition(field_id)
+
+
+# ---- Borrower custom field values ----
+
+@borrower_bp.route("/<int:borrower_id>/fields", methods=["PUT"], strict_slashes=False)
+@jwt_required()
+def set_borrower_fields_route(borrower_id):
+    return set_borrower_fields(borrower_id)

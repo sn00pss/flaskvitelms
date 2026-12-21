@@ -40,6 +40,10 @@ class Borrower(BaseModel):
         "BorrowerNote", back_populates="borrower",
         lazy="dynamic", cascade="all, delete-orphan",
     )
+    field_values = db.relationship(
+        "BorrowerFieldValue", back_populates="borrower",
+        lazy="dynamic", cascade="all, delete-orphan",
+    )
     creator = db.relationship("User", foreign_keys=[created_by])
 
     # ---------- Validation ----------
@@ -70,7 +74,7 @@ class Borrower(BaseModel):
 
     # ---------- Serialization ----------
 
-    def to_dict(self, include_loans=False):
+    def to_dict(self, include_loans=False, include_custom_fields=True):
         data = super().to_dict()
         data.update({
             "borrower_number": self.borrower_number,
@@ -92,9 +96,28 @@ class Borrower(BaseModel):
             "is_active": self.is_active,
             "created_by": self.created_by,
         })
+
+        if include_custom_fields:
+            from src.services.borrower_field_service import get_borrower_field_values_map
+            try:
+                data["custom_fields"] = get_borrower_field_values_map(self.id)
+            except Exception:
+                data["custom_fields"] = {}
+
         if include_loans:
             data["loans"] = [l.to_dict() for l in self.loans.all()]
         return data
+
+    def last_loan_status(self):
+        """Return the status value of the most recent loan, or None."""
+        from src.models.loan import Loan
+        loan = (
+            Loan.query
+            .filter_by(borrower_id=self.id)
+            .order_by(Loan.created_at.desc())
+            .first()
+        )
+        return loan.status.value if loan and loan.status else None
 
     def __repr__(self):
         return f"<Borrower {self.id} | {self.borrower_number} | {self.display_name}>"
