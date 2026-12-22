@@ -66,14 +66,15 @@ def search_borrowers_advanced(
     Advanced search with all Phase 2 filters.
     Combines params with AND.
     """
-    from sqlalchemy import exists, and_
+    from sqlalchemy import exists, func as sqlfunc
+    from sqlalchemy.orm import aliased
     from src.models.loan import Loan
     from src.models.borrower_field import BorrowerFieldValue, BorrowerFieldDefinition
     from datetime import datetime
 
     query_obj = Borrower.query
 
-    # Text search (same as before)
+    # Text search
     if q:
         like = f"%{q}%"
         query_obj = query_obj.filter(
@@ -112,17 +113,16 @@ def search_borrowers_advanced(
         except ValueError:
             pass
 
-    # has_loans filter
+    # has_loans filter — use an aliased Loan so it doesn't collide with the
+    # unaliased Loan used below in the last_loan_status JOIN.
     if has_loans is not None and has_loans != "":
+        LoanExists = aliased(Loan)
         want = str(has_loans).lower() == "true"
-        loan_exists = exists().where(Loan.borrower_id == Borrower.id)
+        loan_exists = exists().where(LoanExists.borrower_id == Borrower.id)
         query_obj = query_obj.filter(loan_exists if want else ~loan_exists)
 
     # Last loan status — most recent loan has that status
     if last_loan_status:
-        # Subquery: loan is the latest for the borrower (highest id or created_at)
-        # and its status matches
-        from sqlalchemy import func as sqlfunc
         latest_loan_subq = (
             db.session.query(
                 Loan.borrower_id.label("bid"),
@@ -144,14 +144,15 @@ def search_borrowers_advanced(
         for key, val in custom_filters.items():
             if val is None or val == "":
                 continue
-            # exists subquery: borrower has a value for this field key matching val
+            FieldBorrower = aliased(BorrowerFieldValue)
+            FieldDef = aliased(BorrowerFieldDefinition)
             exists_q = (
-                db.session.query(BorrowerFieldValue)
-                .join(BorrowerFieldDefinition, BorrowerFieldValue.field_definition_id == BorrowerFieldDefinition.id)
+                db.session.query(FieldBorrower)
+                .join(FieldDef, FieldBorrower.field_definition_id == FieldDef.id)
                 .filter(
-                    BorrowerFieldValue.borrower_id == Borrower.id,
-                    BorrowerFieldDefinition.key == key,
-                    BorrowerFieldValue.value.ilike(f"%{val}%"),
+                    FieldBorrower.borrower_id == Borrower.id,
+                    FieldDef.key == key,
+                    FieldBorrower.value.ilike(f"%{val}%"),
                 )
                 .exists()
             )
