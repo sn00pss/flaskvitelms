@@ -1,3 +1,4 @@
+// C:\Users\frban\Documents\SIX3ZERO-LMS\vitefrontend\src\components\admin\AdminLoanList.jsx
 import React, { useState } from "react";
 
 const STATUS_COLORS = {
@@ -14,7 +15,7 @@ function AdminLoanList({
   loans = [],
   onApprove,
   onReject,
-  onDisburse,        // ← NEW
+  onDisburse,
   onViewDetails,
   loading = false,
 }) {
@@ -76,6 +77,12 @@ function AdminLoanList({
     return { title: "Confirm", message: "", confirmColor: "bg-gray-600" };
   };
 
+  // Resolve the borrower display — prefer the new Borrower fields, fall back gracefully
+  const borrowerLabel = (loan) =>
+    loan.borrower_display_name ||
+    loan.borrower_name ||
+    `Borrower #${loan.borrower_id}`;
+
   return (
     <>
       <div className="overflow-x-auto rounded-lg border border-red-200">
@@ -106,12 +113,17 @@ function AdminLoanList({
                 >
                   <td className="p-2 font-medium">{loan.id}</td>
                   <td className="p-2">
-                    <div className="font-medium">
-                      {loan.borrower_name || `User #${loan.borrower_id}`}
-                    </div>
-                    <div className="text-xs text-gray-500">
-                      {loan.borrower_email || ""}
-                    </div>
+                    <div className="font-medium">{borrowerLabel(loan)}</div>
+                    {loan.borrower_number && (
+                      <div className="text-xs text-gray-500 font-mono">
+                        {loan.borrower_number}
+                      </div>
+                    )}
+                    {loan.borrower_email && (
+                      <div className="text-xs text-gray-500">
+                        {loan.borrower_email}
+                      </div>
+                    )}
                   </td>
                   <td className="p-2 text-right font-mono">
                     ₱{Number(loan.amount).toLocaleString(undefined, { minimumFractionDigits: 2 })}
