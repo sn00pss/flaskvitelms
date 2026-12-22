@@ -13,11 +13,17 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       VitePWA({
-        // Using custom SW at src/sw.js (injectManifest strategy).
+        // Custom SW at src/sw.js (injectManifest strategy).
         // Caching rules live in src/sw.js — do NOT put a workbox block here,
         // it's ignored in injectManifest mode.
         strategies: "injectManifest",
-        injectRegister: "auto",
+
+        // Registration is done manually via src/sw/sw-register.ts (imported in main.jsx).
+        // Setting this to null prevents VitePWA from injecting a duplicate
+        // registration <script> into index.html — which would otherwise run in
+        // parallel with sw-register.ts and cause a double-registration race.
+        injectRegister: null,
+
         srcDir: "src",
         filename: "sw.js",
         injectManifest: {
