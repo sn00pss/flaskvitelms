@@ -25,6 +25,9 @@ from src.controllers.borrower_controller import (
     list_documents,
     download_document,
     delete_document,
+    export_borrowers_csv,
+    export_borrowers_xlsx,
+    get_borrower_timeline,
 )
 
 borrower_bp = Blueprint("borrower", __name__, url_prefix="/api/borrowers")
@@ -166,3 +169,25 @@ def download_document_route(borrower_id, file_id):
 @jwt_required()
 def delete_document_route(borrower_id, file_id):
     return delete_document(borrower_id, file_id)
+
+
+# ---- Exports ----
+
+@borrower_bp.route("/export.csv", methods=["GET"], strict_slashes=False)
+@jwt_required()
+def export_borrowers_csv_route():
+    return export_borrowers_csv()
+
+
+@borrower_bp.route("/export.xlsx", methods=["GET"], strict_slashes=False)
+@jwt_required()
+def export_borrowers_xlsx_route():
+    return export_borrowers_xlsx()
+
+
+# ---- Timeline ----
+
+@borrower_bp.route("/<int:borrower_id>/timeline", methods=["GET"], strict_slashes=False)
+@jwt_required()
+def get_borrower_timeline_route(borrower_id):
+    return get_borrower_timeline(borrower_id)

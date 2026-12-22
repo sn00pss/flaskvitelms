@@ -1,11 +1,15 @@
 # C:\Users\frban\Documents\SIX3ZERO-LMS\flaskbackend\src\controllers\borrower_controller.py
-from flask import request, send_file
+import csv
+import io
+
+from flask import request, send_file, Response
 from flask_jwt_extended import get_jwt, get_jwt_identity
 from datetime import datetime
 import os
 import json
 
 from src.extensions import db
+from src.enums import LoanStatus
 from src.models.borrower import Borrower
 from src.models.borrower_note import BorrowerNote
 from src.models.borrower_file import BorrowerFile
@@ -15,6 +19,7 @@ from src.services.audit_service import log_action
 from src.services import borrower_service
 from src.services import borrower_field_service
 from src.services import borrower_file_service
+from src.services.borrower_service import search_borrowers_advanced
 
 ALLOWED_EDIT_ROLES = {"admin", "staff"}
 
@@ -611,3 +616,184 @@ def delete_document(borrower_id, file_id):
     )
 
     return success_response({}, "File deleted")
+
+
+# ============================================================
+# EXPORTS — CSV + XLSX
+# ============================================================
+
+def _gather_borrowers_for_export():
+    """Run the same advanced search but with no pagination (all matching rows)."""
+    q = request.args.get("q", "").strip()
+    last_loan_status = request.args.get("last_loan_status")
+    restricted = request.args.get("restricted")
+    active = request.args.get("active")
+    created_from = request.args.get("created_from")
+    created_to = request.args.get("created_to")
+    has_loans = request.args.get("has_loans")
+    custom_filters = {}
+    for arg_key in request.args:
+        if arg_key.startswith("custom_"):
+            custom_filters[arg_key[len("custom_"):]] = request.args.get(arg_key)
+
+    pagination = borrower_service.search_borrowers_advanced(
+        q=q, page=1, per_page=10000,
+        last_loan_status=last_loan_status, restricted=restricted, active=active,
+        created_from=created_from, created_to=created_to, has_loans=has_loans,
+        custom_filters=custom_filters,
+    )
+    return pagination.items
+
+
+def _borrower_export_row(b, field_defs):
+    """Build a flat dict of exportable columns for a borrower + custom fields."""
+    from src.services.borrower_field_service import get_borrower_field_values_map
+    custom_values = get_borrower_field_values_map(b.id)
+
+    last_loan = borrower_service.get_last_loan_for_borrower(b.id)
+
+    row = {
+        "Borrower #": b.borrower_number,
+        "First Name": b.first_name or "",
+        "Last Name": b.last_name or "",
+        "Business Name": b.business_name or "",
+        "Display Name": b.display_name,
+        "Mobile": b.mobile or "",
+        "Email": b.email or "",
+        "Gender": b.gender or "",
+        "Date of Birth": b.date_of_birth.isoformat() if b.date_of_birth else "",
+        "Title": b.title or "",
+        "Address": b.address or "",
+        "Description": b.description or "",
+        "Active": "Yes" if b.is_active else "No",
+        "Restricted": "Yes" if b.is_restricted else "No",
+        "Restriction Reason": b.restriction_reason or "",
+        "Last Loan Status": last_loan.status.value if last_loan and last_loan.status else "",
+        "Created At": b.created_at.isoformat() if b.created_at else "",
+    }
+    for fd in field_defs:
+        row[fd.label] = custom_values.get(fd.key, "")
+    return row
+
+
+def export_borrowers_csv():
+    """GET /api/borrowers/export.csv — respects current filter params."""
+    if not _can_edit():
+        return error_response("forbidden", "Admin or staff access required", 403)
+
+    borrowers = _gather_borrowers_for_export()
+    field_defs = borrower_field_service.list_definitions(include_inactive=True)
+
+    headers = [
+        "Borrower #", "First Name", "Last Name", "Business Name", "Display Name",
+        "Mobile", "Email", "Gender", "Date of Birth", "Title", "Address", "Description",
+        "Active", "Restricted", "Restriction Reason", "Last Loan Status", "Created At",
+    ] + [fd.label for fd in field_defs]
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(headers)
+
+    for b in borrowers:
+        row = _borrower_export_row(b, field_defs)
+        writer.writerow([row.get(h, "") for h in headers])
+
+    filename = f"borrowers_export_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    return Response(
+        output.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+def export_borrowers_xlsx():
+    """GET /api/borrowers/export.xlsx — formatted Excel with frozen header."""
+    if not _can_edit():
+        return error_response("forbidden", "Admin or staff access required", 403)
+
+    try:
+        import openpyxl
+        from openpyxl.styles import Font, PatternFill, Alignment
+    except ImportError:
+        return error_response("server_error", "XLSX export requires openpyxl", 500)
+
+    borrowers = _gather_borrowers_for_export()
+    field_defs = borrower_field_service.list_definitions(include_inactive=True)
+
+    headers = [
+        "Borrower #", "First Name", "Last Name", "Business Name", "Display Name",
+        "Mobile", "Email", "Gender", "Date of Birth", "Title", "Address", "Description",
+        "Active", "Restricted", "Restriction Reason", "Last Loan Status", "Created At",
+    ] + [fd.label for fd in field_defs]
+
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Borrowers"
+    ws.append(headers)
+    ws.freeze_panes = "A2"
+
+    header_fill = PatternFill("solid", fgColor="FEE2E2")
+    header_font = Font(bold=True, color="7F1D1D")
+    for cell in ws[1]:
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center")
+
+    for b in borrowers:
+        row = _borrower_export_row(b, field_defs)
+        ws.append([row.get(h, "") for h in headers])
+
+    # Auto-size columns
+    from openpyxl.utils import get_column_letter
+    for col in ws.columns:
+        letter = get_column_letter(col[0].column)
+        longest = max((len(str(c.value or "")) for c in col), default=0)
+        ws.column_dimensions[letter].width = min(max(longest + 2, 8), 40)
+
+    buffer = io.BytesIO()
+    wb.save(buffer)
+    buffer.seek(0)
+
+    filename = f"borrowers_export_{datetime.now().strftime('%Y%m%d_%H%M%S')}.xlsx"
+    return Response(
+        buffer.getvalue(),
+        mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+# ============================================================
+# TIMELINE — audit entries for a borrower
+# ============================================================
+
+def get_borrower_timeline(borrower_id):
+    """GET /api/borrowers/<id>/timeline — returns audit entries mentioning this borrower."""
+    if not _can_edit():
+        return error_response("forbidden", "Admin or staff access required", 403)
+
+    borrower = db.session.get(Borrower, borrower_id)
+    if not borrower:
+        return error_response("not_found", "Borrower not found", 404)
+
+    from src.models.audit_log import AuditLog
+    from sqlalchemy import or_
+
+    # Match audit entries whose details JSON contains borrower_id=N
+    # SQLite: details LIKE '%"borrower_id": N%' — also matches file/note entries
+    needle = f'"borrower_id": {borrower_id}'
+    needle_no_space = f'"borrower_id":{borrower_id}'
+    entries = (
+        AuditLog.query
+        .filter(or_(
+            AuditLog.details.ilike(f"%{needle}%"),
+            AuditLog.details.ilike(f"%{needle_no_space}%"),
+        ))
+        .order_by(AuditLog.created_at.desc())
+        .limit(100)
+        .all()
+    )
+
+    return success_response({
+        "borrower_id": borrower_id,
+        "timeline": [e.to_dict() for e in entries],
+    })

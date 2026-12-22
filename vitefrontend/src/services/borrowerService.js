@@ -113,6 +113,35 @@ const borrowerService = {
     const res = await api.delete(`/borrowers/${borrowerId}/files/${fileId}`);
     return res?.data ?? res;
   },
+
+  // ---- Export ----
+  exportCSV: async (filters = {}) => {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== "") params.append(k, v);
+    });
+    const qs = params.toString();
+    const url = `/borrowers/export.csv${qs ? `?${qs}` : ""}`;
+    const res = await api.get(url, { responseType: "blob" });
+    return res;
+  },
+
+  exportXLSX: async (filters = {}) => {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== "") params.append(k, v);
+    });
+    const qs = params.toString();
+    const url = `/borrowers/export.xlsx${qs ? `?${qs}` : ""}`;
+    const res = await api.get(url, { responseType: "blob" });
+    return res;
+  },
+
+  // ---- Timeline ----
+  getTimeline: async (id) => {
+    const res = await api.get(`/borrowers/${id}/timeline`);
+    return res?.data?.timeline || res?.timeline || [];
+  },
 };
 
 export default borrowerService;

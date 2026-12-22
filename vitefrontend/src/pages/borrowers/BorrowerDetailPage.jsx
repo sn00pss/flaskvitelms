@@ -264,8 +264,14 @@ export default function BorrowerDetailPage() {
                 {borrower.is_active ? "Deactivate" : "Activate"}
               </button>
               <Link
-                to="/loans"
+                to={`/loans/apply?borrower=${borrower.id}`}
                 className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded font-medium"
+              >
+                Apply for Loan
+              </Link>
+              <Link
+                to="/loans"
+                className="bg-white hover:bg-gray-50 border border-red-600 text-red-600 px-4 py-2 rounded font-medium"
               >
                 My Loans
               </Link>
@@ -460,11 +466,89 @@ export default function BorrowerDetailPage() {
 
         {/* Tab: Timeline */}
         {tab === "Timeline" && (
-          <div className="bg-white rounded-2xl shadow p-6 text-gray-500 text-center py-8">
-            Timeline (borrower audit entries) will be added in Phase 4.
-          </div>
+          <TimelineTab borrowerId={borrower.id} />
         )}
       </div>
+    </div>
+  );
+}
+
+function TimelineTab({ borrowerId }) {
+  const [timeline, setTimeline] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const entries = await borrowerService.getTimeline(borrowerId);
+        setTimeline(entries);
+      } catch (err) {
+        setError(err?.message || "Failed to load timeline");
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [borrowerId]);
+
+  const ACTION_COLORS = {
+    borrower_created: "bg-blue-100 text-blue-800",
+    borrower_updated: "bg-gray-100 text-gray-800",
+    borrower_restricted: "bg-red-100 text-red-800",
+    borrower_unrestricted: "bg-green-100 text-green-800",
+    borrower_activated: "bg-green-100 text-green-800",
+    borrower_deactivated: "bg-gray-100 text-gray-800",
+    borrower_photo_uploaded: "bg-purple-100 text-purple-800",
+    borrower_photo_deleted: "bg-red-100 text-red-800",
+    borrower_file_uploaded: "bg-purple-100 text-purple-800",
+    borrower_file_deleted: "bg-red-100 text-red-800",
+    borrower_fields_updated: "bg-teal-100 text-teal-800",
+    loan_created: "bg-orange-100 text-orange-800",
+    loan_approved: "bg-green-100 text-green-800",
+    loan_rejected: "bg-red-100 text-red-800",
+    loan_disbursed: "bg-teal-100 text-teal-800",
+    loan_status_changed: "bg-yellow-100 text-yellow-800",
+    payment_created: "bg-orange-100 text-orange-800",
+  };
+
+  const formatDetails = (details) => {
+    if (!details) return "—";
+    try {
+      const parsed = JSON.parse(details);
+      return Object.entries(parsed)
+        .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`)
+        .join(", ");
+    } catch {
+      return details;
+    }
+  };
+
+  if (loading) return <div className="p-8 text-gray-500">Loading timeline...</div>;
+  if (error) return <div className="p-8 text-red-600">{error}</div>;
+
+  return (
+    <div className="bg-white rounded-2xl shadow p-6">
+      {timeline.length === 0 ? (
+        <div className="text-gray-500 text-center py-6">
+          No timeline entries yet for this borrower.
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {timeline.map((entry) => (
+            <div key={entry.id} className="flex gap-3 border-b border-gray-100 pb-2">
+              <div className="text-xs text-gray-500 whitespace-nowrap w-40">
+                {entry.created_at ? new Date(entry.created_at).toLocaleString() : "—"}
+              </div>
+              <div className="flex-1">
+                <span className={`inline-block px-2 py-0.5 rounded text-xs font-semibold uppercase ${ACTION_COLORS[entry.action] || "bg-gray-100 text-gray-800"}`}>
+                  {entry.action.replace(/_/g, " ")}
+                </span>
+                <div className="text-sm text-gray-700 mt-1">{formatDetails(entry.details)}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

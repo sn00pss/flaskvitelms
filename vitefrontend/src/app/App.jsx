@@ -34,6 +34,7 @@ const ResetPasswordPage = lazy(() => import("../pages/auth/ResetPasswordPage"));
 const BorrowersPage = lazy(() => import("../pages/borrowers/BorrowersPage"));
 const BorrowerFormPage = lazy(() => import("../pages/borrowers/BorrowerFormPage"));
 const BorrowerDetailPage = lazy(() => import("../pages/borrowers/BorrowerDetailPage"));
+const LoanApplyPage = lazy(() => import("../pages/loans/LoanApplyPage"));
 
 const ReactQueryDevtools = import.meta.env.DEV
   ? lazy(() =>
@@ -141,6 +142,14 @@ function App() {
                         element={
                           <ProtectedRoute>
                             <LoanPage />
+                          </ProtectedRoute>
+                        }
+                      />
+                      <Route
+                        path="/loans/apply"
+                        element={
+                          <ProtectedRoute roles={["admin", "staff"]}>
+                            <LoanApplyPage />
                           </ProtectedRoute>
                         }
                       />

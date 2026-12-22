@@ -9,6 +9,8 @@ export default function BorrowersPage() {
   const [pagination, setPagination] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const [exportingXlsx, setExportingXlsx] = useState(false);
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState({
     q: "",
@@ -44,17 +46,75 @@ export default function BorrowersPage() {
     fetchBorrowers();
   };
 
+  const handleExportCsv = async () => {
+    setExportingCsv(true);
+    setError("");
+    try {
+      const blob = await borrowerService.exportCSV(filters);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      const now = new Date().toISOString().replace(/[:.]/g, "-");
+      link.download = `borrowers_export_${now}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err?.message || "CSV export failed");
+    } finally {
+      setExportingCsv(false);
+    }
+  };
+
+  const handleExportXlsx = async () => {
+    setExportingXlsx(true);
+    setError("");
+    try {
+      const blob = await borrowerService.exportXLSX(filters);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      const now = new Date().toISOString().replace(/[:.]/g, "-");
+      link.download = `borrowers_export_${now}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err?.message || "XLSX export failed");
+    } finally {
+      setExportingXlsx(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-100 p-4">
       <div className="max-w-6xl mx-auto bg-white rounded-2xl shadow-xl p-8">
         <div className="flex items-center justify-between mb-6">
           <h1 className="text-4xl font-bold text-red-700 tracking-tight">Borrowers</h1>
-          <button
-            onClick={() => navigate("/borrowers/new")}
-            className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded font-medium"
-          >
-            + New Borrower
-          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={handleExportCsv}
+              disabled={exportingCsv || loading}
+              className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-4 py-2 rounded font-medium text-sm"
+            >
+              {exportingCsv ? "Exporting CSV..." : "Export CSV"}
+            </button>
+            <button
+              onClick={handleExportXlsx}
+              disabled={exportingXlsx || loading}
+              className="bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white px-4 py-2 rounded font-medium text-sm"
+            >
+              {exportingXlsx ? "Exporting XLSX..." : "Export XLSX"}
+            </button>
+            <button
+              onClick={() => navigate("/borrowers/new")}
+              className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded font-medium"
+            >
+              + New Borrower
+            </button>
+          </div>
         </div>
 
         <form onSubmit={handleSearch} className="flex gap-2 mb-4">
