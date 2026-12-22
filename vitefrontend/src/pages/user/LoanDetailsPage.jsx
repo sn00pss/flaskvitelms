@@ -253,7 +253,13 @@ function LoanDetailsPage() {
                 </span>
               </div>
               <p className="text-gray-600">
-                <strong>Borrower:</strong> User #{loan.borrower_id}
+                <strong>Borrower:</strong>{" "}
+                {loan.borrower_display_name || `User #${loan.borrower_id}`}
+                {loan.borrower_number && (
+                  <span className="font-mono text-xs text-gray-500 ml-2">
+                    {loan.borrower_number}
+                  </span>
+                )}
               </p>
               {loan.purpose && (
                 <p className="text-gray-600">
