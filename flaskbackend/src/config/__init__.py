@@ -94,6 +94,11 @@ class Config:
     MAIL_DEFAULT_SENDER = os.getenv("MAIL_DEFAULT_SENDER", "no-reply@six3zero.com")
 
     # --------------------------------------------------
+    # Scheduled reports
+    # --------------------------------------------------
+    REPORT_RECIPIENTS = os.getenv("REPORT_RECIPIENTS", "")
+
+    # --------------------------------------------------
     # Frontend & links (used by email templates)
     # --------------------------------------------------
     FRONTEND_URL = os.getenv(

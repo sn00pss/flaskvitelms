@@ -1,3 +1,4 @@
+# flaskbackend/src/app.py
 import os
 import logging
 from logging.handlers import RotatingFileHandler
@@ -12,6 +13,7 @@ from src.config import Config
 from src.utils.jwt_handler import configure_jwt
 from src.utils.error_handlers import register_error_handlers
 from src.utils.rate_limiting import configure_limiter
+from src.cli import register_cli                    # ← NEW
 
 project_root = Path(__file__).resolve().parent.parent
 load_dotenv(project_root / ".env")
@@ -55,6 +57,7 @@ def create_app(config_class=Config):
 
     register_routes(app)
     register_swagger_commands(app)
+    register_cli(app)                               # ← NEW
 
     if limiter:
         configure_limiter(limiter, app)

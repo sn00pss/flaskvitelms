@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>{{ subject | default('SIX3ZERO LMS Summary Report') }}</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; line-height: 1.6; color: #333; background-color: #f7f7f7; margin: 0; padding: 0; }
+        .container { max-width: 640px; margin: 20px auto; padding: 20px; background: #fff; border-radius: 8px; border: 1px solid #e0e0e0; }
+        h1 { color: #2c3e50; text-align: center; font-size: 22px; margin-bottom: 6px; }
+        h2 { color: #c0392b; font-size: 16px; margin-top: 24px; margin-bottom: 8px; }
+        .meta { color: #7f8c8d; text-align: center; font-size: 13px; margin-bottom: 20px; }
+        .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+        .stat { background: #fafafa; border-left: 4px solid #e74c3c; padding: 12px 16px; border-radius: 4px; }
+        .stat .label { font-size: 11px; text-transform: uppercase; color: #7f8c8d; letter-spacing: 0.5px; }
+        .stat .value { font-size: 20px; font-weight: bold; color: #2c3e50; margin-top: 2px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+        th { background: #fee2e2; color: #7f1d1d; text-align: left; padding: 8px; font-size: 12px; }
+        td { padding: 8px; border-bottom: 1px solid #eee; font-size: 13px; }
+        .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #eee; font-size: 12px; color: #7f8c8d; text-align: center; }
+    </style>
+</head>
+<body>
+<div class="container">
+    {% if logo_url %}
+    <img src="{{ logo_url | e }}" alt="SIX3ZERO" style="display:block;margin:0 auto 16px;max-width:150px;" />
+    {% endif %}
+    <h1>SIX3ZERO LMS — Summary Report</h1>
+    <div class="meta">Generated: {{ generated_at }} &middot; Period: last {{ stats.period_days }} days</div>
+
+    <h2>All-Time Totals</h2>
+    <div class="stats">
+        <div class="stat"><div class="label">Total Loans</div><div class="value">{{ stats.totals.total_loans }}</div></div>
+        <div class="stat"><div class="label">Total Borrowers</div><div class="value">{{ stats.totals.total_borrowers }}</div></div>
+        <div class="stat"><div class="label">Active Loan Value</div><div class="value">PHP {{ "%.2f"|format(stats.totals.active_loan_value) }}</div></div>
+        <div class="stat"><div class="label">Total Paid (all time)</div><div class="value">PHP {{ "%.2f"|format(stats.totals.total_paid_all_time) }}</div></div>
+    </div>
+
+    <h2>Last {{ stats.period_days }} Days</h2>
+    <div class="stats">
+        <div class="stat"><div class="label">New Loans</div><div class="value">{{ stats.period.new_loans }}</div></div>
+        <div class="stat"><div class="label">New Borrowers</div><div class="value">{{ stats.period.new_borrowers }}</div></div>
+        <div class="stat"><div class="label">Payments Received</div><div class="value">PHP {{ "%.2f"|format(stats.period.new_payments_amount) }}</div></div>
+    </div>
+
+    <h2>Loan Status Breakdown</h2>
+    <table>
+        <thead><tr><th>Status</th><th>Count</th></tr></thead>
+        <tbody>
+        {% for status, count in stats.status_breakdown.items() %}
+            <tr><td>{{ status|upper }}</td><td>{{ count }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+
+    {% if stats.top_borrowers %}
+    <h2>Top Borrowers</h2>
+    <table>
+        <thead><tr><th>Borrower #</th><th>Name</th><th>Loans</th><th>Total Amount</th></tr></thead>
+        <tbody>
+        {% for b in stats.top_borrowers %}
+            <tr>
+                <td style="font-family:monospace;font-size:12px;">{{ b.borrower_number }}</td>
+                <td>{{ b.display_name }}</td>
+                <td>{{ b.loan_count }}</td>
+                <td style="text-align:right;">PHP {{ "%.2f"|format(b.total_amount) }}</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+
+    <div class="footer">
+        <p>&copy; {{ current_year }} SIX3ZERO Loan Management System. Automated report — do not reply.</p>
+    </div>
+</div>
+</body>
+</html>
