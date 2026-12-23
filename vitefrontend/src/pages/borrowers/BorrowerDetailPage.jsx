@@ -16,6 +16,7 @@ export default function BorrowerDetailPage() {
   const [tab, setTab] = useState("Overview");
   const [newNote, setNewNote] = useState("");
   const [addingNote, setAddingNote] = useState(false);
+  const [linkingUser, setLinkingUser] = useState(false);
 
   // Photo state
   const photoInputRef = useRef(null);
@@ -117,6 +118,39 @@ export default function BorrowerDetailPage() {
       fetchBorrower();
     } catch (err) {
       setError(err?.message || "Failed to toggle active");
+    }
+  };
+
+  const handleLinkUser = async () => {
+    const uid = window.prompt("Enter the User ID to link (or leave blank and use auto-link):");
+    if (uid === null) return;
+    if (!uid.trim()) {
+      try {
+        await borrowerService.autoLinkUser(id);
+        fetchBorrower();
+      } catch (err) {
+        setError(err?.message || "Auto-link failed");
+      }
+      return;
+    }
+    setLinkingUser(true);
+    try {
+      await borrowerService.linkUser(id, Number(uid));
+      fetchBorrower();
+    } catch (err) {
+      setError(err?.message || "Failed to link user");
+    } finally {
+      setLinkingUser(false);
+    }
+  };
+
+  const handleUnlinkUser = async () => {
+    if (!confirm("Unlink the current user from this borrower?")) return;
+    try {
+      await borrowerService.unlinkUser(id);
+      fetchBorrower();
+    } catch (err) {
+      setError(err?.message || "Failed to unlink");
     }
   };
 
@@ -236,6 +270,11 @@ export default function BorrowerDetailPage() {
                       RESTRICTED{borrower.restriction_reason ? ` — ${borrower.restriction_reason}` : ""}
                     </span>
                   )}
+                 {borrower.linked_user && (
+                     <span className="px-2 py-0.5 rounded text-xs font-semibold bg-indigo-100 text-indigo-800">
+                       🔗 Linked to {borrower.linked_user.email}
+                     </span>
+                 )}
                 </div>
               </div>
             </div>
@@ -269,6 +308,22 @@ export default function BorrowerDetailPage() {
               >
                 Apply for Loan
               </Link>
+              {borrower.linked_user ? (
+                <button
+                  onClick={handleUnlinkUser}
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded font-medium"
+                >
+                  Unlink User
+                </button>
+              ) : (
+                <button
+                  onClick={handleLinkUser}
+                  disabled={linkingUser}
+                  className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white px-4 py-2 rounded font-medium"
+                >
+                  {linkingUser ? "Linking..." : "🔗 Link User"}
+                </button>
+              )}
               <Link
                 to="/loans"
                 className="bg-white hover:bg-gray-50 border border-red-600 text-red-600 px-4 py-2 rounded font-medium"
@@ -318,6 +373,14 @@ export default function BorrowerDetailPage() {
               <Field label="Description" value={borrower.description} full />
               <Field label="Created" value={borrower.created_at ? new Date(borrower.created_at).toLocaleString() : "—"} />
               <Field label="Borrower Number" value={borrower.borrower_number} />
+              <Field
+                label="Linked User"
+                value={
+                  borrower.linked_user
+                    ? `${borrower.linked_user.name} (${borrower.linked_user.email}) — ${borrower.linked_user.role}`
+                    : "— (not linked)"
+                }
+              />
             </div>
 
             {borrower.custom_fields && Object.keys(borrower.custom_fields).length > 0 && (

@@ -59,11 +59,26 @@ def generate_amortization_schedule(loan):
 
 
 def _user_can_access_loan(loan, user_id, is_admin):
+    """
+    Determine if the current user can access a loan.
+
+    Allowed if:
+      - user is admin/staff (is_admin=True)
+      - loan.user_id == current_user  (user created it)
+      - loan.borrower.user_id == current_user  (borrower is linked to this user)
+      - email soft-match (legacy fallback)
+    """
     if is_admin:
         return True
     if loan.user_id is not None and str(loan.user_id) == str(user_id):
         return True
-    # Soft link by email (until Phase 4 adds Borrower ↔ User FK)
+
+    # NEW: check the borrower's linked user
+    if loan.borrower and loan.borrower.user_id is not None:
+        if str(loan.borrower.user_id) == str(user_id):
+            return True
+
+    # Legacy email soft-match (kept for backward compat)
     claims = get_jwt() or {}
     email = (claims.get("email") or "").lower()
     if email and loan.borrower and (loan.borrower.email or "").lower() == email:

@@ -14,6 +14,7 @@ from src.models.borrower import Borrower
 from src.models.borrower_note import BorrowerNote
 from src.models.borrower_file import BorrowerFile
 from src.models.borrower_field import BorrowerFieldDefinition, BorrowerFieldValue
+from src.models.user import User
 from src.utils.response import success_response, error_response
 from src.services.audit_service import log_action
 from src.services import borrower_service
@@ -797,3 +798,158 @@ def get_borrower_timeline(borrower_id):
         "borrower_id": borrower_id,
         "timeline": [e.to_dict() for e in entries],
     })
+
+
+# ============================================================
+# BORROWER ↔ USER LINK
+# ============================================================
+
+def link_user(borrower_id):
+    """PUT /api/borrowers/<id>/link-user — body: {user_id: N}"""
+    if not _is_admin():
+        return error_response("forbidden", "Admin access required", 403)
+
+    borrower = db.session.get(Borrower, borrower_id)
+    if not borrower:
+        return error_response("not_found", "Borrower not found", 404)
+
+    data = request.get_json() or {}
+    user_id = data.get("user_id")
+
+    if user_id is None:
+        return error_response("invalid_input", "user_id is required", 400)
+
+    try:
+        user_id = int(user_id)
+    except (TypeError, ValueError):
+        return error_response("invalid_input", "user_id must be an integer", 400)
+
+    user = db.session.get(User, user_id)
+    if not user:
+        return error_response("not_found", "User not found", 404)
+
+    # Check that the user isn't already linked to a *different* borrower
+    existing_borrower = Borrower.query.filter(
+        Borrower.user_id == user_id,
+        Borrower.id != borrower_id,
+    ).first()
+    if existing_borrower:
+        return error_response(
+            "conflict",
+            f"User #{user_id} ({user.email}) is already linked to borrower "
+            f"{existing_borrower.borrower_number} ({existing_borrower.display_name})",
+            409,
+        )
+
+    borrower.user_id = user_id
+    db.session.commit()
+
+    log_action(
+        user_id=get_jwt_identity(),
+        action="borrower_user_linked",
+        details={
+            "borrower_id": borrower.id,
+            "borrower_number": borrower.borrower_number,
+            "linked_user_id": user.id,
+            "linked_user_email": user.email,
+        },
+    )
+
+    return success_response(
+        {"borrower": borrower.to_dict()},
+        f"Borrower linked to User #{user.id} ({user.email})",
+    )
+
+
+def unlink_user(borrower_id):
+    """PUT /api/borrowers/<id>/unlink-user"""
+    if not _is_admin():
+        return error_response("forbidden", "Admin access required", 403)
+
+    borrower = db.session.get(Borrower, borrower_id)
+    if not borrower:
+        return error_response("not_found", "Borrower not found", 404)
+
+    if borrower.user_id is None:
+        return error_response("invalid_input", "Borrower is not linked to a user", 400)
+
+    old_user_id = borrower.user_id
+    borrower.user_id = None
+    db.session.commit()
+
+    log_action(
+        user_id=get_jwt_identity(),
+        action="borrower_user_unlinked",
+        details={
+            "borrower_id": borrower.id,
+            "borrower_number": borrower.borrower_number,
+            "unlinked_user_id": old_user_id,
+        },
+    )
+
+    return success_response(
+        {"borrower": borrower.to_dict()},
+        "User unlinked from borrower",
+    )
+
+
+def auto_link_user_by_email(borrower_id):
+    """PUT /api/borrowers/<id>/auto-link-by-email — finds a User with matching email and links it."""
+    if not _is_admin():
+        return error_response("forbidden", "Admin access required", 403)
+
+    borrower = db.session.get(Borrower, borrower_id)
+    if not borrower:
+        return error_response("not_found", "Borrower not found", 404)
+
+    if borrower.user_id is not None:
+        return error_response(
+            "invalid_input",
+            "Borrower is already linked to a user — unlink first",
+            400,
+        )
+
+    if not borrower.email:
+        return error_response("invalid_input", "Borrower has no email to match", 400)
+
+    # Find a User with matching email (case-insensitive)
+    user = User.query.filter(db.func.lower(User.email) == borrower.email.lower()).first()
+    if not user:
+        return error_response(
+            "not_found",
+            f"No user account found with email '{borrower.email}'",
+            404,
+        )
+
+    # Check the user isn't already linked to a different borrower
+    existing_borrower = Borrower.query.filter(
+        Borrower.user_id == user.id,
+        Borrower.id != borrower_id,
+    ).first()
+    if existing_borrower:
+        return error_response(
+            "conflict",
+            f"User #{user.id} ({user.email}) is already linked to borrower "
+            f"{existing_borrower.borrower_number}",
+            409,
+        )
+
+    borrower.user_id = user.id
+    db.session.commit()
+
+    log_action(
+        user_id=get_jwt_identity(),
+        action="borrower_user_linked",
+        details={
+            "borrower_id": borrower.id,
+            "borrower_number": borrower.borrower_number,
+            "linked_user_id": user.id,
+            "linked_user_email": user.email,
+            "auto_linked": True,
+        },
+    )
+
+    return success_response(
+        {"borrower": borrower.to_dict()},
+        f"Auto-linked to User #{user.id} ({user.email}) by email",
+    )

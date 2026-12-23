@@ -44,6 +44,22 @@ const borrowerService = {
     return res?.data?.borrower || res?.borrower;
   },
 
+  // ---- Borrower ↔ User link ----
+  linkUser: async (borrowerId, userId) => {
+    const res = await api.put(`/borrowers/${borrowerId}/link-user`, { user_id: userId });
+    return res?.data?.borrower || res?.borrower;
+  },
+
+  unlinkUser: async (borrowerId) => {
+    const res = await api.put(`/borrowers/${borrowerId}/unlink-user`);
+    return res?.data?.borrower || res?.borrower;
+  },
+
+  autoLinkUser: async (borrowerId) => {
+    const res = await api.put(`/borrowers/${borrowerId}/auto-link-by-email`);
+    return res?.data?.borrower || res?.borrower;
+  },
+
   addNote: async (id, text) => {
     const res = await api.post(`/borrowers/${id}/notes`, { text });
     return res?.data?.note || res?.note;

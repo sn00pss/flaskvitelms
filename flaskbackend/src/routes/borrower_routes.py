@@ -28,6 +28,9 @@ from src.controllers.borrower_controller import (
     export_borrowers_csv,
     export_borrowers_xlsx,
     get_borrower_timeline,
+    link_user,
+    unlink_user,
+    auto_link_user_by_email,
 )
 
 borrower_bp = Blueprint("borrower", __name__, url_prefix="/api/borrowers")
@@ -191,3 +194,23 @@ def export_borrowers_xlsx_route():
 @jwt_required()
 def get_borrower_timeline_route(borrower_id):
     return get_borrower_timeline(borrower_id)
+
+
+# ---- Borrower ↔ User linking ----
+
+@borrower_bp.route("/<int:borrower_id>/link-user", methods=["PUT"], strict_slashes=False)
+@jwt_required()
+def link_user_route(borrower_id):
+    return link_user(borrower_id)
+
+
+@borrower_bp.route("/<int:borrower_id>/unlink-user", methods=["PUT"], strict_slashes=False)
+@jwt_required()
+def unlink_user_route(borrower_id):
+    return unlink_user(borrower_id)
+
+
+@borrower_bp.route("/<int:borrower_id>/auto-link-by-email", methods=["PUT"], strict_slashes=False)
+@jwt_required()
+def auto_link_user_route(borrower_id):
+    return auto_link_user_by_email(borrower_id)

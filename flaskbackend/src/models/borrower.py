@@ -31,6 +31,14 @@ class Borrower(BaseModel):
 
     created_by = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True)
 
+    # Linked login User account — one User can only be linked to one Borrower
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id"),
+        nullable=True,
+        unique=True,
+    )
+
     # Relationships
     loans = db.relationship(
         "Loan", back_populates="borrower", lazy="dynamic",
@@ -49,6 +57,11 @@ class Borrower(BaseModel):
         lazy="dynamic", cascade="all, delete-orphan",
     )
     creator = db.relationship("User", foreign_keys=[created_by])
+    user = db.relationship(
+        "User",
+        foreign_keys=[user_id],
+        backref=db.backref("borrower", uselist=False),
+    )
 
     # ---------- Validation ----------
 
@@ -115,6 +128,17 @@ class Borrower(BaseModel):
             "restriction_reason": self.restriction_reason,
             "is_active": self.is_active,
             "created_by": self.created_by,
+            # Linked login User
+            "user_id": self.user_id,
+            "linked_user": (
+                {
+                    "id": self.user.id,
+                    "email": self.user.email,
+                    "name": self.user.name,
+                    "role": self.user.role,
+                }
+                if self.user else None
+            ),
         })
 
         if include_custom_fields:

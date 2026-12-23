@@ -156,11 +156,34 @@ def get_loans(page=1, per_page=20):
 
 
 def get_user_loans():
-    """GET /api/loans/my-loans — loans linked to the current user (by user_id)."""
+    """
+    GET /api/loans/my-loans — loans linked to the current user.
+    Returns loans where:
+      - loan.user_id == current_user (created the loan), OR
+      - loan.borrower.user_id == current_user (borrower is linked to this user)
+    """
+    from sqlalchemy import or_
     current_user_id = get_jwt_identity()
+    try:
+        uid = int(current_user_id)
+    except (TypeError, ValueError):
+        return success_response({"loans": []})
+
+    # Subquery: borrower IDs linked to this user
+    linked_borrower_ids = (
+        db.session.query(Borrower.id)
+        .filter(Borrower.user_id == uid)
+        .subquery()
+    )
+
     loans = (
         Loan.query
-        .filter_by(user_id=int(current_user_id))
+        .filter(
+            or_(
+                Loan.user_id == uid,
+                Loan.borrower_id.in_(db.session.query(linked_borrower_ids.c.id)),
+            )
+        )
         .order_by(Loan.created_at.desc())
         .all()
     )
