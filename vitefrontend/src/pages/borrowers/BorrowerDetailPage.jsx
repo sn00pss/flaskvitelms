@@ -122,9 +122,13 @@ export default function BorrowerDetailPage() {
   };
 
   const handleLinkUser = async () => {
-    const uid = window.prompt("Enter the User ID to link (or leave blank and use auto-link):");
-    if (uid === null) return;
-    if (!uid.trim()) {
+    const raw = window.prompt(
+      "Enter the User ID number (e.g., 3), or leave blank to auto-link by email:"
+    );
+    if (raw === null) return;
+
+    const trimmed = raw.trim();
+    if (!trimmed) {
       try {
         await borrowerService.autoLinkUser(id);
         fetchBorrower();
@@ -133,9 +137,18 @@ export default function BorrowerDetailPage() {
       }
       return;
     }
+
+    // Extract just the number — accepts "3", "user 3", "user_id: 3", "User #3"
+    const match = trimmed.match(/\d+/);
+    const numericId = match ? Number(match[0]) : NaN;
+    if (!numericId || Number.isNaN(numericId)) {
+      setError("Invalid User ID — please enter a number (e.g., 3)");
+      return;
+    }
+
     setLinkingUser(true);
     try {
-      await borrowerService.linkUser(id, Number(uid));
+      await borrowerService.linkUser(id, numericId);
       fetchBorrower();
     } catch (err) {
       setError(err?.message || "Failed to link user");
